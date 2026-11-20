@@ -2,14 +2,14 @@ import { useState } from 'react'
 import type { PhpDemoReadiness } from '../api/types';
 import { getPhpDemoReadiness } from '../api/client';
 
-const POC_REPOSITORY = 
+const POC_REPOSITORY =
     'https://github.com/eness/php2shell-CVE-2026-109618-CVE-2026-109619-PoC'
 
-type PanelState = 
+type PanelState =
     | { status: 'idle' }
     | { status: 'loading'}
     | { status: 'loaded'; data: PhpDemoReadiness }
-    | { status: 'error'; message: string} 
+    | { status: 'error'; message: string}
 
 export default function PhpDemoPanel() {
     const [state, setState] = useState<PanelState>({ status: 'idle'})
