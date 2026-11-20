@@ -98,3 +98,11 @@ export interface SecurityAsset {
     record_origin: 'synthetic'
     verification_state: 'unverified'
 }
+
+export interface PhpDemoReadiness {
+    scenario_id: 'php2shell-lab'
+    asset_id: 'demo-php-app'
+    readiness: 'not_configured'
+    execution_enabled: false
+    poc_revision: string
+}

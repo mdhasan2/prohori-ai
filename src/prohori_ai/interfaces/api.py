@@ -17,6 +17,8 @@ from prohori_ai.application.local_workflow_service import (
     RunNotFoundError,
     WorkflowConflictError,
 )
+from prohori_ai.application.php_demo_service import get_php_demo_readiness
+from prohori_ai.domain.php_demo import PhpDemoReadiness
 from prohori_ai.domain.security_asset import SecurityAsset
 
 
@@ -179,6 +181,22 @@ def create_app(directory: Path | None = None, allowed_origins: set[str] | None =
     def list_security_assets() -> list[SecurityAsset]:
         """Read inventory without invoking investigaiton or target tools."""
         return list(inventory.list_assets())
+
+    @app.get(
+        "/api/demos/php/readiness",
+        response_model=PhpDemoReadiness,
+        tags=["demos"],
+        operation_id="getPhpDemoReadiness",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_demo_readiness() -> PhpDemoReadiness:
+        """Read PHP demo metadata without starting a run or target tool."""
+        return get_php_demo_readiness()
 
     @app.post(
         "/api/runs",

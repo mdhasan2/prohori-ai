@@ -5,6 +5,7 @@ import type {
     RunResponse,
     StopResponse,
     SecurityAsset,
+    PhpDemoReadiness,
 } from './types'
 
 import {
@@ -171,6 +172,33 @@ export async function getSecurityAssets(): Promise<SecurityAsset[]> {
 
     if (!Array.isArray(body) || !body.every(isSecurityAsset)) {
         throw new Error('Server returned an invalid inventory response.')
+    }
+
+    return body
+}
+
+function isPhpDemoReadiness(value: unknown): value is PhpDemoReadiness {
+    if (typeof value !== 'object' || value === null) {
+        return false
+    }
+
+    const data = value as Record<string, unknown>
+
+    return (
+        data.scenario_id === 'php2shell-lab' &&
+        data.asset_id === 'demo-php-app' &&
+        data.readiness === 'not_configured' &&
+        data.execution_enabled == false &&
+        typeof data.poc_revision === 'string' &&
+        /^[0-9a-f]{40}$/.test(data.poc_revision)
+    )
+}
+
+export async function getPhpDemoReadiness(): Promise<PhpDemoReadiness> {
+    const body = await request<unknown>('/demos/php/readiness')
+
+    if (!isPhpDemoReadiness(body)) {
+        throw new Error('Server returned an invalid PHP demo readiness response.')
     }
 
     return body

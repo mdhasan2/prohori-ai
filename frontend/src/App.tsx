@@ -19,6 +19,8 @@ import InvestigationResult from './components/InvestigationResult'
 import AuditTimeline from './components/AuditTimeline'
 import InventoryPanel from './components/InventoryPanel'
 import OperatorShell from './components/OperatorShell'
+import PhpDemoPanel from './components/PhpDemoPanel'
+
 
 const STORAGE_KEY = 'prohori:lastRunId'
 
@@ -188,6 +190,8 @@ export default function App() {
       <div id="inventory-section" tabIndex={-1}>
         <InventoryPanel/>
       </div>
+
+      <PhpDemoPanel />
       <section
         id="investigation-controls"
         aria-label="Investigation controls"
