@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
     echo json_encode(['detail' => 'Method not allowed']);
     exit;
-} 
+}
 
 if ($_SERVER["REQUEST_URI"] !== '/health') {
     http_response_code(404);

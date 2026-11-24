@@ -18,7 +18,7 @@ services:
     restart: "no"
     networks:
       - lab
-    
+
 networks:
   lab:
     internal: false

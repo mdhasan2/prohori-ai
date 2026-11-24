@@ -40,11 +40,10 @@ afterEach(() => {
 
 it('checks on demand and never enables PHP validation', async () => {
     render(<PhpDemoPanel />)
-
+    
     expect(fetchMock).not.toHaveBeenCalled()
     checkHealth()
 
-     
     expect(
         await screen.findByText('Last health check: PHP fixture responded.'),
     ).toBeInTheDocument()
