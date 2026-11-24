@@ -99,7 +99,9 @@ describe('PhpDemoPanel', () => {
         { execution_enabled: true },
         { readiness: 'ready' },
         { poc_revision: '../main' },
-        {asset_id: 'another-asset' },
+        { asset_id: 'another-asset' },
+        { execution_enabled: 0 },
+        { execution_enabled: '' },
     ])('rejects an unsupported contract: %j', async (overrides) => {
         fetchMock.mockResolvedValueOnce(
             jsonResponse({ ...readiness, ...overrides }),

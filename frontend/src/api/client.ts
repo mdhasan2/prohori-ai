@@ -6,6 +6,7 @@ import type {
     StopResponse,
     SecurityAsset,
     PhpDemoReadiness,
+    PhpLabHealth,
 } from './types'
 
 import {
@@ -188,7 +189,7 @@ function isPhpDemoReadiness(value: unknown): value is PhpDemoReadiness {
         data.scenario_id === 'php2shell-lab' &&
         data.asset_id === 'demo-php-app' &&
         data.readiness === 'not_configured' &&
-        data.execution_enabled == false &&
+        data.execution_enabled === false &&
         typeof data.poc_revision === 'string' &&
         /^[0-9a-f]{40}$/.test(data.poc_revision)
     )
@@ -199,6 +200,56 @@ export async function getPhpDemoReadiness(): Promise<PhpDemoReadiness> {
 
     if (!isPhpDemoReadiness(body)) {
         throw new Error('Server returned an invalid PHP demo readiness response.')
+    }
+
+    return body
+}
+
+function isPhpLabHealth(value: unknown): value is PhpLabHealth {
+    if (typeof value !== 'object' || value === null) return false
+
+    const data = value as Record<string, unknown>
+
+    if (data.status === 'unavailable') {
+        return (
+            !('observation' in data) &&
+            (
+                data.reason === 'unreachable' ||
+                data.reason === 'timeout' ||
+                data.reason === 'invalid_response'
+            )
+        )
+    }
+
+    if (
+        data.status !== 'available' ||
+        'reason' in data ||
+        typeof data.observation !== 'object' ||
+        data.observation === null
+    ) {
+        return false
+    }
+
+    const observation = data.observation as Record<string, unknown>
+
+    return (
+        observation.fixture_id === 'prohori-php-health' &&
+        typeof observation.php_version === 'string' &&
+        observation.php_version.length <= 40 &&
+        /^[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+~-]*$/.test(
+            observation.php_version,
+        ) &&
+        observation.sapi === 'cli-server' &&
+        typeof observation.architecture === 'string' &&
+        /^[A-Za-z0-9_-]{1,32}$/.test(observation.architecture)
+    )
+}
+
+export async function getPhpLabHealth(): Promise<PhpLabHealth> {
+    const body = await request<unknown>('/demos/php/lab-health')
+
+    if (!isPhpLabHealth(body)) {
+        throw new Error('Server returned an invalid PHP lab health response.')
     }
 
     return body

@@ -17,8 +17,11 @@ from prohori_ai.application.local_workflow_service import (
     RunNotFoundError,
     WorkflowConflictError,
 )
-from prohori_ai.application.php_demo_service import get_php_demo_readiness
-from prohori_ai.domain.php_demo import PhpDemoReadiness
+from prohori_ai.application.php_demo_service import (
+    get_php_demo_readiness,
+    get_php_lab_health,
+)
+from prohori_ai.domain.php_demo import PhpDemoReadiness, PhpLabHealth
 from prohori_ai.domain.security_asset import SecurityAsset
 
 
@@ -197,6 +200,23 @@ def create_app(directory: Path | None = None, allowed_origins: set[str] | None =
     def php_demo_readiness() -> PhpDemoReadiness:
         """Read PHP demo metadata without starting a run or target tool."""
         return get_php_demo_readiness()
+
+    @app.get(
+        "/api/demos/php/lab-health",
+        response_model=PhpLabHealth,
+        tags=["demos"],
+        operation_id="getPhpLabHealth",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_lab_health(response: Response) -> PhpLabHealth:
+        """Check the fixed local fixture without starting a security run."""
+        response.headers["Cache-Control"] = "no-store"
+        return get_php_lab_health()
 
     @app.post(
         "/api/runs",

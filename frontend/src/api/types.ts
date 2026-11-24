@@ -106,3 +106,20 @@ export interface PhpDemoReadiness {
     execution_enabled: false
     poc_revision: string
 }
+
+export interface PhpLabObservation {
+    fixture_id: 'prohori-php-health'
+    php_version: string
+    sapi: 'cli-server'
+    architecture: string
+}
+
+export type PhpLabHealth =
+    | {
+        status: 'available'
+        observation: PhpLabObservation
+    }
+    | {
+        status: 'unavailable'
+        reason: 'unreachable' | 'timeout' | 'invalid_response'
+    }
