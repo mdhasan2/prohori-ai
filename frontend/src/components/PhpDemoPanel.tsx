@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { PhpDemoReadiness } from '../api/types';
 import { getPhpDemoReadiness } from '../api/client';
 import PhpLabHealthPanel from './PhpLabHealthPanel';
+import PhpPocCompatibilityPanel from './PhpPocCompatibilityPanel';
+import PhpBookwormPanel from './PhpBookwormPanel';
 
 const POC_REPOSITORY =
     'https://github.com/eness/php2shell-CVE-2026-109618-CVE-2026-109619-PoC'
@@ -82,6 +84,10 @@ export default function PhpDemoPanel() {
             )}
 
             <PhpLabHealthPanel />
+
+            <PhpPocCompatibilityPanel />
+
+            <PhpBookwormPanel />
 
             <p id="php-demo-execution-note">
                 PHP validation is unavailable in this build

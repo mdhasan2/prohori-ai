@@ -106,3 +106,40 @@ def test_readiness_openapi_contract(client: TestClient) -> None:
     properties = schema["components"]["schemas"]["PhpDemoReadiness"]["properties"]
     assert properties["execution_enabled"]["const"] is False
     assert properties["readiness"]["const"] == "not_configured"
+
+
+def test_poc_compatibility_contract_without_target_contact(
+    client: TestClient,
+) -> None:
+    with patch(
+        "prohori_ai.infrastructure.php_bookworm_health.HTTPConnection",
+        side_effect=AssertionError("Comparison must not contact the target."),
+    ) as target:
+        response = client.get("/api/demos/php/poc-compatibility")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "profile": "bookworm",
+        "expected_architecture": "linux/amd64",
+        "expected_distribution": "debian:bookworm-slim",
+        "observed_architecture": "linux/amd64",
+        "observed_distribution": "debian:trixie-slim",
+        "observed_manifest_digest": (
+            "sha256:b0ae0e0d4a3b7f0e800017482752b94f58ab049f2d7fcd108e5452afce3f50d1"
+        ),
+        "status": "mismatch",
+        "reason": "base_distribution_differs",
+        "execution_enabled": False,
+    }
+    target.assert_not_called()
+
+
+def test_poc_compatibility_cannot_enable_execution(client: TestClient) -> None:
+    assert (
+        client.post(
+            "/api/demos/php/poc-compatibility",
+            json={"execution_enabled": True},
+        ).status_code
+        == 405
+    )

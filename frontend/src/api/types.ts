@@ -123,3 +123,41 @@ export type PhpLabHealth =
         status: 'unavailable'
         reason: 'unreachable' | 'timeout' | 'invalid_response'
     }
+
+export interface PhpPocCompatibility {
+    profile: 'bookworm'
+    expected_architecture: 'linux/amd64'
+    expected_distribution: 'debian:bookworm-slim'
+    observed_architecture: 'linux/amd64'
+    observed_distribution: 'debian:trixie-slim'
+    observed_manifest_digest:
+        'sha256:b0ae0e0d4a3b7f0e800017482752b94f58ab049f2d7fcd108e5452afce3f50d1'
+    status: 'mismatch'
+    reason: 'base_distribution_differs'
+    execution_enabled: false
+}
+
+export interface PhpBookwormObservation {
+    fixture_id: 'prohori-php-bookworm'
+    php_version: string
+    sapi: string
+    architecture: string
+    distribution_id: string
+    distribution_version: string
+    apache_version: string
+    prefork_loaded: boolean
+    memory_limit: string
+    max_input_vars: string
+    session_upload_progress_enabled: boolean
+}
+
+export type PhpBookwormStatus =
+    | {
+        status: 'available'
+        profile_match: boolean
+        observation: PhpBookwormObservation
+    }
+    |{
+        status: 'unavailable'
+        reason: 'unreachable' | 'timeout' | 'invalid_response'
+    }

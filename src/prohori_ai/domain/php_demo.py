@@ -49,3 +49,47 @@ class PhpLabUnavailable(DomainModel):
 
 
 PhpLabHealth = PhpLabAvailable | PhpLabUnavailable
+
+
+class PhpPocCompatibility(DomainModel):
+    """Compare a recorded image manifest with the pinned PoC profile."""
+
+    profile: Literal["bookworm"] = "bookworm"
+    expected_architecture: Literal["linux/amd64"] = "linux/amd64"
+    expected_distribution: Literal["debian:bookworm-slim"] = "debian:bookworm-slim"
+    observed_architecture: Literal["linux/amd64"]
+    observed_distribution: Literal["debian:trixie-slim"] = "debian:trixie-slim"
+    observed_manifest_digest: Literal[
+        "sha256:b0ae0e0d4a3b7f0e800017482752b94f58ab049f2d7fcd108e5452afce3f50d1"
+    ] = "sha256:b0ae0e0d4a3b7f0e800017482752b94f58ab049f2d7fcd108e5452afce3f50d1"
+    status: Literal["mismatch"] = "mismatch"
+    reason: Literal["base_distribution_differs"] = "base_distribution_differs"
+    execution_enabled: Literal[False] = False
+
+
+class PhpBookwormObservation(DomainModel):
+    fixture_id: Literal["prohori-php-bookworm"]
+    php_version: str
+    sapi: str
+    architecture: str
+    distribution_id: str
+    distribution_version: str
+    apache_version: str
+    prefork_loaded: bool
+    memory_limit: str
+    max_input_vars: str
+    session_upload_progress_enabled: bool
+
+
+class PhpBookwormAvailable(DomainModel):
+    status: Literal["available"] = "available"
+    profile_match: bool
+    observation: PhpBookwormObservation
+
+
+class PhpBookWormUnavailable(DomainModel):
+    status: Literal["unavailable"] = "unavailable"
+    reason: Literal["unreachable", "timeout", "invalid_response"]
+
+
+PhpBookwormStatus = PhpBookwormAvailable | PhpBookWormUnavailable

@@ -7,6 +7,9 @@ import type {
     SecurityAsset,
     PhpDemoReadiness,
     PhpLabHealth,
+    PhpPocCompatibility,
+    PhpBookwormStatus,
+    PhpBookwormObservation,
 } from './types'
 
 import {
@@ -253,4 +256,84 @@ export async function getPhpLabHealth(): Promise<PhpLabHealth> {
     }
 
     return body
+}
+
+export async function getPhpPocCompatibility(): Promise<PhpPocCompatibility> {
+    const body = await request<unknown>('/demos/php/poc-compatibility')
+
+    if (typeof body !== 'object' || body === null) {
+        throw new Error('Server returned an invalid PoC compatibility response.')
+    }
+
+    const data = body as Record<string, unknown>
+    if (
+        data.profile != 'bookworm' ||
+        data.exepcted_architecture !== 'linux/amd64' ||
+        data.expected_distribution !== 'debian:bookworm-slim' ||
+        data.observed_architecture !== 'linux/amd64' ||
+        data.observed_distribution !== 'debian:trixie-slim' ||
+        data.observed_manifest_digest !==
+            'sha256:b0ae0e0d4a3b7f0e800017482752b94f58ab049f2d7fcd108e5452afce3f50d1' ||
+        data.status !== 'mismatch' ||
+        data.reason !== 'base_distribution_differs' ||
+        data.execution_enabled !== false
+    ) {
+        throw new Error('Server returned an invalid PoC compatibility response.')
+    }
+
+    return data as unknown as PhpPocCompatibility
+}
+
+export async function getPhpBookwormStatus(): Promise<PhpBookwormStatus> {
+    const body = await request<unknown>('/demos/php/bookworm-status')
+
+    if (typeof body !=='object' || body === null) {
+        throw new Error('Invalid Bookworm status response.')
+    }
+
+    const data = body as Record<string, unknown>
+
+    if (data.status === 'unavailable') {
+        if (
+            data.reason === 'unreachable' ||
+            data.reason === 'timeout' ||
+            data.reason === 'invalid_response'
+        ) {
+            return {
+                status: 'unavailable',
+                reason: data.reason,
+            }
+        }
+    }
+
+    if (
+        data.status === 'available' &&
+        typeof data.profile_match === 'boolean' &&
+        typeof data.observation === 'object' &&
+        data.observation !== null
+    ) {
+        const observation = data.observation as Record<string, unknown>
+
+        if (
+            observation.fixture_id === 'prohori-php-bookworm' &&
+            typeof observation.php_version === 'string' &&
+            typeof observation.sapi === 'string' &&
+            typeof observation.architecture === 'string' &&
+            typeof observation.distribution_id === 'string' &&
+            typeof observation.distribution_version === 'string' &&
+            typeof observation.apache_version === 'string' &&
+            typeof observation.prefork_loaded === 'boolean' &&
+            typeof observation.memory_limit === 'string' &&
+            typeof observation.max_input_vars === 'string' &&
+            typeof observation.session_upload_progress_enabled === 'boolean'
+        ) {
+            return {
+                status: 'available',
+                profile_match: data.profile_match,
+                observation: observation as unknown as PhpBookwormObservation
+            }
+        }
+    }
+
+    throw new Error('Invalid Bookworm status response.')
 }

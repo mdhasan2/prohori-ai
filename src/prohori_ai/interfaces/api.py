@@ -18,10 +18,17 @@ from prohori_ai.application.local_workflow_service import (
     WorkflowConflictError,
 )
 from prohori_ai.application.php_demo_service import (
+    get_php_bookworm_status,
     get_php_demo_readiness,
     get_php_lab_health,
+    get_php_poc_compatibility,
 )
-from prohori_ai.domain.php_demo import PhpDemoReadiness, PhpLabHealth
+from prohori_ai.domain.php_demo import (
+    PhpBookwormStatus,
+    PhpDemoReadiness,
+    PhpLabHealth,
+    PhpPocCompatibility,
+)
 from prohori_ai.domain.security_asset import SecurityAsset
 
 
@@ -217,6 +224,39 @@ def create_app(directory: Path | None = None, allowed_origins: set[str] | None =
         """Check the fixed local fixture without starting a security run."""
         response.headers["Cache-Control"] = "no-store"
         return get_php_lab_health()
+
+    @app.get(
+        "/api/demos/php/poc-compatibility",
+        response_model=PhpPocCompatibility,
+        tags=["demos"],
+        operation_id="getPhpPocCompatibility",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_poc_compatibility(response: Response) -> PhpPocCompatibility:
+        """Return the recorded image comparison without contacting a target."""
+        response.headers["Cache-Control"] = "no-store"
+        return get_php_poc_compatibility()
+
+    @app.get(
+        "/api/demos/php/bookworm-status",
+        response_model=PhpBookwormStatus,
+        tags=["demos"],
+        operation_id="getPhpBookwormStatus",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_bookworm_status(response: Response) -> PhpBookwormStatus:
+        response.headers["Cache-Control"] = "no-store"
+        return get_php_bookworm_status()
 
     @app.post(
         "/api/runs",
