@@ -268,7 +268,7 @@ export async function getPhpPocCompatibility(): Promise<PhpPocCompatibility> {
     const data = body as Record<string, unknown>
     if (
         data.profile != 'bookworm' ||
-        data.exepcted_architecture !== 'linux/amd64' ||
+        data.expected_architecture !== 'linux/amd64' ||
         data.expected_distribution !== 'debian:bookworm-slim' ||
         data.observed_architecture !== 'linux/amd64' ||
         data.observed_distribution !== 'debian:trixie-slim' ||
