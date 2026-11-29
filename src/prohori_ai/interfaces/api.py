@@ -17,6 +17,27 @@ from prohori_ai.application.local_workflow_service import (
     RunNotFoundError,
     WorkflowConflictError,
 )
+from prohori_ai.application.php_cozybear_service import (
+    get_cozybear_readiness,
+    get_cozybear_target_status,
+    run_cozybear_validation,
+)
+from prohori_ai.application.php_demo_service import (
+    get_php_bookworm_status,
+    get_php_demo_readiness,
+    get_php_lab_health,
+    get_php_poc_compatibility,
+    run_php_validation,
+)
+from prohori_ai.domain.php_demo import (
+    PhpBookwormStatus,
+    PhpCozybearReadiness,
+    PhpCozybearTargetStatus,
+    PhpDemoReadiness,
+    PhpLabHealth,
+    PhpPocCompatibility,
+    PhpValidationResult,
+)
 from prohori_ai.domain.security_asset import SecurityAsset
 
 
@@ -179,6 +200,115 @@ def create_app(directory: Path | None = None, allowed_origins: set[str] | None =
     def list_security_assets() -> list[SecurityAsset]:
         """Read inventory without invoking investigaiton or target tools."""
         return list(inventory.list_assets())
+
+    @app.get(
+        "/api/demos/php/readiness",
+        response_model=PhpDemoReadiness,
+        tags=["demos"],
+        operation_id="getPhpDemoReadiness",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_demo_readiness() -> PhpDemoReadiness:
+        """Read PHP demo metadata without starting a run or target tool."""
+        return get_php_demo_readiness()
+
+    @app.get(
+        "/api/demos/php/lab-health",
+        response_model=PhpLabHealth,
+        tags=["demos"],
+        operation_id="getPhpLabHealth",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_lab_health(response: Response) -> PhpLabHealth:
+        """Check the fixed local fixture without starting a security run."""
+        response.headers["Cache-Control"] = "no-store"
+        return get_php_lab_health()
+
+    @app.get(
+        "/api/demos/php/poc-compatibility",
+        response_model=PhpPocCompatibility,
+        tags=["demos"],
+        operation_id="getPhpPocCompatibility",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_poc_compatibility(response: Response) -> PhpPocCompatibility:
+        """Return the recorded image comparison without contacting a target."""
+        response.headers["Cache-Control"] = "no-store"
+        return get_php_poc_compatibility()
+
+    @app.get(
+        "/api/demos/php/bookworm-status",
+        response_model=PhpBookwormStatus,
+        tags=["demos"],
+        operation_id="getPhpBookwormStatus",
+        responses={
+            403: {
+                "model": ErrorResponse,
+                "description": "The local access boundary rejected the request.",
+            },
+        },
+    )
+    def php_bookworm_status(response: Response) -> PhpBookwormStatus:
+        response.headers["Cache-Control"] = "no-store"
+        return get_php_bookworm_status()
+
+    @app.post(
+        "/api/demos/php/validate",
+        response_model=PhpValidationResult,
+        tags=["demos"],
+        operation_id="runPhpValidation",
+    )
+    def php_validate(body: StrictModel, response: Response) -> PhpValidationResult:
+        response.headers["Cache-Control"] = "no-store"
+        return run_php_validation()
+
+    @app.get(
+        "/api/demos/php/cve-2026-109618/cozybear/readiness",
+        response_model=PhpCozybearReadiness,
+        tags=["demos"],
+        operation_id="getCozybearReadiness",
+    )
+    def cozybear_readiness(response: Response) -> PhpCozybearReadiness:
+        response.headers["Cache-Control"] = "no-store"
+        return get_cozybear_readiness()
+
+    @app.get(
+        "/api/demos/php/cve-2026-109618/cozybear/target-status",
+        response_model=PhpCozybearTargetStatus,
+        tags=["demos"],
+        operation_id="getCozybearTargetStatus",
+    )
+    def cozybear_target_status(response: Response) -> PhpCozybearTargetStatus:
+        response.headers["Cache-Control"] = "no-store"
+        return get_cozybear_target_status()
+
+    @app.post(
+        "/api/demos/php/cve-2026-109618/cozybear/validate",
+        response_model=PhpValidationResult,
+        tags=["demos"],
+        operation_id="runCozybearValidation",
+    )
+    def cozybear_validate(
+        body: StrictModel,
+        response: Response,
+    ) -> PhpValidationResult:
+        response.headers["Cache-Control"] = "no-store"
+        return run_cozybear_validation()
 
     @app.post(
         "/api/runs",

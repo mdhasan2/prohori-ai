@@ -55,6 +55,10 @@ ignore = [
     "S101", # Permit assert statement in tests
 ]
 
+[tool.ruff.lint.per-file-ignores]
+"labs/CVE-2026-109618/cozybear/exploit.py" = ["ANN204", "RUF059"]
+"labs/CVE-2026-109618/eness-bookworm/poc_109618*.py" = ["ANN001", "ANN202", "ANN204", "N806", "S603"]
+
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"

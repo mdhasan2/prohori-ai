@@ -5,6 +5,14 @@ import type {
     RunResponse,
     StopResponse,
     SecurityAsset,
+    PhpDemoReadiness,
+    PhpLabHealth,
+    PhpPocCompatibility,
+    PhpBookwormStatus,
+    PhpBookwormObservation,
+    PhpValidationResult,
+    PhpCozybearReadiness,
+    PhpCozybearTargetStatus,
 } from './types'
 
 import {
@@ -174,4 +182,253 @@ export async function getSecurityAssets(): Promise<SecurityAsset[]> {
     }
 
     return body
+}
+
+function isPhpDemoReadiness(value: unknown): value is PhpDemoReadiness {
+    if (typeof value !== 'object' || value === null) {
+        return false
+    }
+
+    const data = value as Record<string, unknown>
+
+    return (
+        data.scenario_id === 'php2shell-lab' &&
+        data.asset_id === 'demo-php-app' &&
+        (data.readiness === 'not_configured' || data.readiness === 'configured') &&
+        typeof data.execution_enabled === 'boolean' &&
+        (data.readiness === 'configured') === data.execution_enabled &&
+        typeof data.poc_revision === 'string' &&
+        /^[0-9a-f]{40}$/.test(data.poc_revision)
+    )
+}
+
+export async function getPhpDemoReadiness(): Promise<PhpDemoReadiness> {
+    const body = await request<unknown>('/demos/php/readiness')
+
+    if (!isPhpDemoReadiness(body)) {
+        throw new Error('Server returned an invalid PHP demo readiness response.')
+    }
+
+    return body
+}
+
+export async function runPhpValidation(): Promise<PhpValidationResult> {
+    const body = await post<unknown>('/demos/php/validate', {})
+
+    if (
+        typeof body !== 'object' || body === null ||
+        !('status' in body) || !('reason' in body) || !('proof' in body) ||
+        (body.status !== 'success' &&
+         body.status !== 'failed' &&
+         body.status !== 'unavailable') ||
+        typeof body.reason !== 'string' ||
+        (body.proof !== null && body.proof !== 'string')
+    ) {
+        throw new Error('Server returned an invalid PHP validation response.')
+    }
+    return body as PhpValidationResult
+}
+
+function isPhpLabHealth(value: unknown): value is PhpLabHealth {
+    if (typeof value !== 'object' || value === null) return false
+
+    const data = value as Record<string, unknown>
+
+    if (data.status === 'unavailable') {
+        return (
+            !('observation' in data) &&
+            (
+                data.reason === 'unreachable' ||
+                data.reason === 'timeout' ||
+                data.reason === 'invalid_response'
+            )
+        )
+    }
+
+    if (
+        data.status !== 'available' ||
+        'reason' in data ||
+        typeof data.observation !== 'object' ||
+        data.observation === null
+    ) {
+        return false
+    }
+
+    const observation = data.observation as Record<string, unknown>
+
+    return (
+        observation.fixture_id === 'prohori-php-health' &&
+        typeof observation.php_version === 'string' &&
+        observation.php_version.length <= 40 &&
+        /^[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+~-]*$/.test(
+            observation.php_version,
+        ) &&
+        observation.sapi === 'cli-server' &&
+        typeof observation.architecture === 'string' &&
+        /^[A-Za-z0-9_-]{1,32}$/.test(observation.architecture)
+    )
+}
+
+export async function getPhpLabHealth(): Promise<PhpLabHealth> {
+    const body = await request<unknown>('/demos/php/lab-health')
+
+    if (!isPhpLabHealth(body)) {
+        throw new Error('Server returned an invalid PHP lab health response.')
+    }
+
+    return body
+}
+
+export async function getPhpPocCompatibility(): Promise<PhpPocCompatibility> {
+    const body = await request<unknown>('/demos/php/poc-compatibility')
+
+    if (typeof body !== 'object' || body === null) {
+        throw new Error('Server returned an invalid PoC compatibility response.')
+    }
+
+    const data = body as Record<string, unknown>
+    if (
+        data.profile != 'bookworm' ||
+        data.expected_architecture !== 'linux/amd64' ||
+        data.expected_distribution !== 'debian:bookworm-slim' ||
+        data.observed_architecture !== 'linux/amd64' ||
+        data.observed_distribution !== 'debian:trixie-slim' ||
+        data.observed_manifest_digest !==
+            'sha256:b0ae0e0d4a3b7f0e800017482752b94f58ab049f2d7fcd108e5452afce3f50d1' ||
+        data.status !== 'mismatch' ||
+        data.reason !== 'base_distribution_differs' ||
+        data.execution_enabled !== false
+    ) {
+        throw new Error('Server returned an invalid PoC compatibility response.')
+    }
+
+    return data as unknown as PhpPocCompatibility
+}
+
+export async function getPhpBookwormStatus(): Promise<PhpBookwormStatus> {
+    const body = await request<unknown>('/demos/php/bookworm-status')
+
+    if (typeof body !=='object' || body === null) {
+        throw new Error('Invalid Bookworm status response.')
+    }
+
+    const data = body as Record<string, unknown>
+
+    if (data.status === 'unavailable') {
+        if (
+            data.reason === 'unreachable' ||
+            data.reason === 'timeout' ||
+            data.reason === 'invalid_response'
+        ) {
+            return {
+                status: 'unavailable',
+                reason: data.reason,
+            }
+        }
+    }
+
+    if (
+        data.status === 'available' &&
+        typeof data.profile_match === 'boolean' &&
+        typeof data.observation === 'object' &&
+        data.observation !== null
+    ) {
+        const observation = data.observation as Record<string, unknown>
+
+        if (
+            observation.fixture_id === 'prohori-php-bookworm' &&
+            typeof observation.php_version === 'string' &&
+            typeof observation.sapi === 'string' &&
+            typeof observation.architecture === 'string' &&
+            typeof observation.distribution_id === 'string' &&
+            typeof observation.distribution_version === 'string' &&
+            typeof observation.apache_version === 'string' &&
+            typeof observation.prefork_loaded === 'boolean' &&
+            typeof observation.memory_limit === 'string' &&
+            typeof observation.max_input_vars === 'string' &&
+            typeof observation.session_upload_progress_enabled === 'boolean'
+        ) {
+            return {
+                status: 'available',
+                profile_match: data.profile_match,
+                observation: observation as unknown as PhpBookwormObservation
+            }
+        }
+    }
+
+    throw new Error('Invalid Bookworm status response.')
+}
+
+const cozybearPath = "/demos/php/cve-2026-109618/cozybear"
+
+export async function getCozybearReadinss(): Promise<PhpCozybearReadiness> {
+    const body = await request<unknown>(`${cozybearPath}/readiness`)
+
+    if (typeof body !== 'object' || body === null) {
+        throw new Error("Invalid Cozybear readiness response.")
+    }
+
+    const data = body as Record<string, unknown>
+    if (
+        data.cve_id !== 'CVE-2026-109618' ||
+        data.poc_id !== 'cozybear' ||
+        typeof data.poc_revision !== 'string' ||
+        !/^[0-9a-f]{40}$/.test(data.poc_revision) ||
+        (data.readiness !== 'configured' &&
+         data.readiness !== 'not_configured') ||
+        typeof data.execution_enabled !== 'boolean' ||
+        (data.readiness === 'configured') !== data.execution_enabled
+    ) {
+        throw new Error('Invalid Cozybear readiness response.')
+    }
+
+    return data as unknown as PhpCozybearReadiness
+}
+
+export async function getCozybearTargetStatus(): Promise<PhpCozybearTargetStatus> {
+    const body = await request<unknown>(`${cozybearPath}/target-status`)
+
+    if (typeof body !== 'object' || body === null) {
+        throw new Error('Invalid Cozybear target response.')
+    }
+    const data = body as Record<string, unknown>
+    if (data.status === 'available') {
+        return {
+            status: 'available',
+        }
+    }
+    if (
+        data.status === 'unavailable' &&
+            (data.reason === 'unreachable' ||
+            data.reason === 'timeout' ||
+            data.reason === 'invalid_response')
+    ) {
+        return {
+            status: 'unavailable',
+            reason: data.reason,
+        }
+    }
+
+    throw new Error('Invalid Cozybear target response.')
+}
+
+export async function runCozybearValidation(): Promise<PhpValidationResult> {
+    const body = await post<unknown>(`${cozybearPath}/validate`, {})
+
+    if (typeof body !== 'object' || body === null) {
+        throw new Error('Invalid Cozybear validation response.')
+    }
+
+    const data = body as Record<string, unknown>
+    if (
+        (data.status !== 'success' &&
+         data.status !== 'failed' &&
+         data.status !== 'unavailable') ||
+        typeof data.reason !== 'string' ||
+        (data.proof !== null && typeof data.proof !== 'string')
+    ) {
+        throw new Error('Invalid Cozybear validation response.')
+    }
+
+    return data as unknown as PhpValidationResult
 }
