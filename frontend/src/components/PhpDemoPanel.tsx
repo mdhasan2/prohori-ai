@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import type { PhpDemoReadiness } from '../api/types';
-import { getPhpDemoReadiness } from '../api/client';
+import type { PhpDemoReadiness, PhpValidationResult } from '../api/types';
+import { getPhpDemoReadiness, runPhpValidation } from '../api/client';
+// import type { PhpDemoReadiness } from '../api/types';
+// import { getPhpDemoReadiness } from '../api/client';
 import PhpLabHealthPanel from './PhpLabHealthPanel';
 import PhpPocCompatibilityPanel from './PhpPocCompatibilityPanel';
 import PhpBookwormPanel from './PhpBookwormPanel';
@@ -14,13 +16,25 @@ type PanelState =
     | { status: 'loaded'; data: PhpDemoReadiness }
     | { status: 'error'; message: string}
 
+type ValidationState =
+    | { status: 'idle' }
+    | { status: 'running' }
+    | { status: 'done'; result: PhpValidationResult }
+    | { status: 'error'; message: string }
+
 export default function PhpDemoPanel() {
     const [state, setState] = useState<PanelState>({ status: 'idle'})
+    const [validationArmed, setValidationArmed] = useState(false)
+    const [validation, setValidation] = useState<ValidationState>({
+        status: 'idle',
+    })
 
     async function loadReadiness() {
         if (state.status === 'loading') return
 
         setState({ status: 'loading'})
+        setValidationArmed(false)
+        setValidation({ status: 'idle' })
 
         try {
             const data = await getPhpDemoReadiness()
@@ -32,6 +46,30 @@ export default function PhpDemoPanel() {
                     cause instanceof Error
                         ? cause.message
                         : 'Unable to load PHP demo readiness'
+            })
+        }
+    }
+
+    async function validate() {
+        if (
+            state.status !== 'loaded' ||
+            !state.data.execution_enabled ||
+            !validationArmed ||
+            validation.status === 'running'
+        ) return
+
+        setValidation({ status: 'running' })
+        try {
+            setValidation({
+                status: 'done',
+                result: await runPhpValidation(),
+            })
+        } catch (cause) {
+            setValidation({
+                status: 'error',
+                message: cause instanceof Error
+                    ? cause.message
+                    : 'PHP validation failed.',
             })
         }
     }
@@ -65,7 +103,14 @@ export default function PhpDemoPanel() {
 
             {state.status === 'loaded' && (
                 <>
-                    <p role="status"> PHP lab setup: Not configured.</p>
+                    {/* <p role="status"> PHP lab setup: Not configured.</p> */}
+                    <p role="status">
+                        PHP lab setup: {state.data.execution_enabled
+                            ? 'Configured.'
+                            : 'Not configured.'}
+                    </p>
+
+
                     <p>
                         Inventory asset: <code>{state.data.asset_id}</code>
                     </p>
@@ -89,17 +134,58 @@ export default function PhpDemoPanel() {
 
             <PhpBookwormPanel />
 
+            <label>
+                <input
+                    type="checkbox"
+                    role="switch"
+                    checked={validationArmed}
+                    disabled={
+                        state.status !== 'loaded' ||
+                        !state.data.execution_enabled ||
+                        validation.status === 'running'
+                    }
+                    onChange={(event) => setValidationArmed(event.target.checked)}
+                />
+                Enable local PHP validation
+            </label>
+
             <p id="php-demo-execution-note">
-                PHP validation is unavailable in this build
+                {/* PHP validation is unavailable in this build */}
+                {state.status === 'loaded' && state.data.execution_enabled
+                    ? 'Runs the pinned PoC against the local Bookworm fixture only.'
+                    : 'Set up the local fixture and enable the server switch first.'}
             </p>
 
             <button
                 type="button"
-                disabled
+                // disabled
+                disabled={
+                    state.status !== 'loaded' ||
+                    !state.data.execution_enabled ||
+                    !validationArmed ||
+                    validation.status === 'running'
+                }
                 aria-describedby="php-demo-execution-note"
+                onClick={() => void validate()}
             >
                 Run PHP validation
             </button>
+
+            {validation.status === 'running' && (
+                <p role="status">Running PHP validation...</p>
+            )}
+            {validation.status === 'error' && (
+                <p role="alert">{validation.message}</p>
+            )}
+            {validation.status === 'done' && (
+                <p role="status">
+                    PHP validation: {validation.result.status}
+                    {' '}({validation.result.reason})
+                    {validation.result.proof && (
+                        <> - <code>{validation.result.proof}</code></>
+                    )}
+                </p>
+            )}
         </section>
     )
 }

@@ -12,8 +12,8 @@ class PhpDemoReadiness(DomainModel):
 
     scenario_id: Literal["php2shell-lab"] = "php2shell-lab"
     asset_id: Literal["demo-php-app"] = "demo-php-app"
-    readiness: Literal["not_configured"] = "not_configured"
-    execution_enabled: Literal[False] = False
+    readiness: Literal["not_configured", "configured"] = "not_configured"
+    execution_enabled: bool = False
     poc_revision: str = Field(pattern=r"^[0-9a-f]{40}$")
 
 
@@ -93,3 +93,29 @@ class PhpBookWormUnavailable(DomainModel):
 
 
 PhpBookwormStatus = PhpBookwormAvailable | PhpBookWormUnavailable
+
+
+class PhpValidationResult(DomainModel):
+    status: Literal["success", "failed", "unavailable"]
+    reason: str
+    proof: str | None = None
+
+
+class PhpCozybearReadiness(DomainModel):
+    cve_id: Literal["CVE-2026-109618"] = "CVE-2026-109618"
+    poc_id: Literal["cozybear"] = "cozybear"
+    poc_revision: str = Field(pattern=r"^[0-9a-f]{40}$")
+    readiness: Literal["configured", "not_configured"]
+    execution_enabled: bool
+
+
+class PhpCozybearTargetAvailable(DomainModel):
+    status: Literal["available"] = "available"
+
+
+class PhpCozybearTargetUnavailable(DomainModel):
+    status: Literal["unavailable"] = "unavailable"
+    reason: Literal["unavailable", "timeout", "invalid_response"]
+
+
+PhpCozybearTargetStatus = PhpCozybearTargetAvailable | PhpCozybearTargetUnavailable

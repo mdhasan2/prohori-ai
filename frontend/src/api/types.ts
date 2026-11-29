@@ -102,8 +102,8 @@ export interface SecurityAsset {
 export interface PhpDemoReadiness {
     scenario_id: 'php2shell-lab'
     asset_id: 'demo-php-app'
-    readiness: 'not_configured'
-    execution_enabled: false
+    readiness: 'not_configured' | 'configured'
+    execution_enabled: boolean
     poc_revision: string
 }
 
@@ -158,6 +158,27 @@ export type PhpBookwormStatus =
         observation: PhpBookwormObservation
     }
     |{
+        status: 'unavailable'
+        reason: 'unreachable' | 'timeout' | 'invalid_response'
+    }
+
+export interface PhpValidationResult {
+    status: 'success' | 'failed' | 'unavailable'
+    reason: string
+    proof: string | null
+}
+
+export interface PhpCozybearReadiness {
+    cve_id: 'CVE-2026-109618'
+    poc_id: 'cozybear'
+    poc_revision: string
+    readiness: 'configured' | 'not_configured'
+    execution_enabled: boolean
+}
+
+export type PhpCozybearTargetStatus =
+    | { status: 'available' }
+    | {
         status: 'unavailable'
         reason: 'unreachable' | 'timeout' | 'invalid_response'
     }

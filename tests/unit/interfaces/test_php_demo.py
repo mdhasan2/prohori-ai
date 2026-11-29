@@ -104,8 +104,13 @@ def test_readiness_openapi_contract(client: TestClient) -> None:
     assert operation["operationId"] == "getPhpDemoReadiness"
 
     properties = schema["components"]["schemas"]["PhpDemoReadiness"]["properties"]
-    assert properties["execution_enabled"]["const"] is False
-    assert properties["readiness"]["const"] == "not_configured"
+    assert properties["execution_enabled"]["type"] == "boolean"
+    assert properties["execution_enabled"]["default"] is False
+    assert set(properties["readiness"]["enum"]) == {
+        "not_configured",
+        "configured",
+    }
+    assert properties["readiness"]["default"] == "not_configured"
 
 
 def test_poc_compatibility_contract_without_target_contact(
