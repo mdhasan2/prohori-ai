@@ -4,20 +4,17 @@ import type {
     PhpCozybearTargetStatus,
     PhpValidationResult,
 } from "../api/types"
-import { getCozybearReadinss, getCozybearTargetStatus, runCozybearValidation } from "../api/client"
+import { getCozybearReadinss, getCozybearTargetStatus} from "../api/client"
 
 export default function PhpCozybearPanel() {
     const [readiness, setReadiness] = useState<PhpCozybearReadiness | null>(null)
     const [target, setTarget] = useState<PhpCozybearTargetStatus | null>(null)
-    const [armed, setArmed] = useState(false)
-    const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const [result, setResult] = useState<PhpValidationResult | null>(null)
 
     async function loadStatus() {
         setError('')
         setResult(null)
-        setArmed(false)
 
         try {
             const [nextReadiness, nextTarget] = await Promise.all([
@@ -33,39 +30,11 @@ export default function PhpCozybearPanel() {
         }
     }
 
-    async function validate() {
-        if (
-            busy ||
-            !armed ||
-            !readiness?.execution_enabled ||
-            target?.status !== 'available'
-        ) return
-
-        setBusy(true)
-        setError('')
-        setResult(null)
-
-        try {
-            setResult(await runCozybearValidation())
-        } catch (cause) {
-            setError(cause instanceof Error ? cause.message: 'Validation failed.')
-        } finally {
-            setBusy(false)
-        }
-    }
-
-    const canRun = Boolean(
-        readiness?.execution_enabled &&
-        target?.status === 'available' &&
-        armed &&
-        !busy
-    )
-
     return (
         <section aria-labelledby="cozybear-heading">
             <h2 id="cozybear-heading">CVE-2026-109618 · Cozybear PoC</h2>
 
-            <button type="button" disabled={busy} onClick={() => void loadStatus()}>
+            <button type="button" onClick={() => void loadStatus()}>
                 Check Cozybear readiness and target
             </button>
 
@@ -92,28 +61,6 @@ export default function PhpCozybearPanel() {
                     Cozybear PoC source
                 </a>
             </p>
-
-            <label>
-                <input
-                    type="checkbox"
-                    checked={armed}
-                    disabled={
-                        busy ||
-                        !readiness?.execution_enabled ||
-                        target?.status !== 'available'
-                    }
-                    onChange={(event) => setArmed(event.target.checked)}
-                />
-                Enable Cozybear validation
-            </label>
-
-            <button
-                type="button"
-                disabled={!canRun}
-                onClick={() => void validate()}
-            >
-                {busy ? 'Running Cozybear validation...' : 'Run Cozybear validation'}
-            </button>
 
             {error && <p role="alert">{error}</p>}
             {result && (

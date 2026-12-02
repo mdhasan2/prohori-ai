@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic, time
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
 from uuid import UUID, uuid4
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -15,15 +15,53 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
 from prohori_ai.agents.red.models import (
+    BookwormValidationProposal,
     EvidenceKind,
     EvidenceRecord,
     HypothesisKind,
+    PhpValidationProposal,
     SecurityHypothesis,
     ValidationKind,
     ValidationProposal,
 )
 from prohori_ai.agents.red.proposals import propose_validation
+from prohori_ai.application.php_cozybear_service import (
+    POC_REVISION as PHP_POC_REVISION,
+)
+from prohori_ai.application.php_cozybear_service import (
+    POC_SHA256 as PHP_POC_SHA256,
+)
+from prohori_ai.application.php_cozybear_service import (
+    TARGET_URL as PHP_TARGET_URL,
+)
+from prohori_ai.application.php_cozybear_service import (
+    get_cozybear_target_status,
+    run_cozybear_validation,
+)
+from prohori_ai.application.php_demo_service import (
+    POC_COMMAND as BOOKWORM_COMMAND,
+)
+from prohori_ai.application.php_demo_service import (
+    POC_RETRIES as BOOKWORM_RETRIES,
+)
+from prohori_ai.application.php_demo_service import (
+    POC_REVISION as BOOKWORM_POC_REVISION,
+)
+from prohori_ai.application.php_demo_service import (
+    POC_SHA256 as BOOKWORM_POC_SHA256,
+)
+from prohori_ai.application.php_demo_service import (
+    POC_TIMEOUT as BOOKWORM_TIMEOUT,
+)
+from prohori_ai.application.php_demo_service import (
+    TARGET_URL as BOOKWORM_TARGET_URL,
+)
+from prohori_ai.application.php_demo_service import (
+    get_php_bookworm_status,
+    run_php_validation,
+)
 from prohori_ai.domain.finding import Finding, FindingStatus
+from prohori_ai.domain.php_demo import PhpValidationResult
 from prohori_ai.policy.capabilities import CapabilityRegistry
 from prohori_ai.policy.engine import PolicyEngine
 from prohori_ai.policy.models import (
@@ -50,6 +88,19 @@ PROOF_MARKER = "PROHORI_PATH_TRAVERSAL_PROOF"
 
 SCOPE_BINDING = f"{ASSET_ID}|http|{HOST}|{PORT}|GET|{PUBLIC_PATH}|validate:{TRAVERSAL_PATH}"
 
+ScenarioId = Literal["path_traversal", "cozybear_php", "bookworm_php"]
+
+PHP_ASSET_ID = "demo-php-app"
+PHP_PATH = "/index.php"
+PHP_PORT = 18083
+PHP_COMMAND = "id>/out/p1"
+PHP_SCOPE_BINDING = (
+    f"{PHP_ASSET_ID}|http|{HOST}|{PHP_PORT}|GET|{PHP_PATH}|validate:{PHP_POC_SHA256}"
+)
+BOOKWORM_SCOPE_BINDING = (
+    f"{PHP_ASSET_ID}|http|{HOST}|18082|GET|{PHP_PATH}|validate:{BOOKWORM_POC_SHA256}"
+)
+
 MAX_ATTEMPTS = 2
 ACTION_LIMIT = 4
 
@@ -61,6 +112,7 @@ class State(TypedDict, total=False):
     evidence: list[dict[str, Any]]
     finding: dict[str, Any]
     error: str
+    scenario_id: ScenarioId
 
 
 class HttpResult(TypedDict):
@@ -68,7 +120,9 @@ class HttpResult(TypedDict):
     body: str
 
 
-def proposal_binding(proposal: ValidationProposal) -> str:
+def proposal_binding(
+    proposal: ValidationProposal | PhpValidationProposal,
+) -> str:
     payload = json.dumps(proposal.model_dump(mode="json"), sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
 
@@ -97,6 +151,22 @@ class Runtime:
                     ToolCapability(name="http_get", capability_class=CapabilityClass.PASSIVE),
                     ToolCapability(
                         name="active_validation", capability_class=CapabilityClass.ACTIVE
+                    ),
+                    ToolCapability(
+                        name="php_target_observation",
+                        capability_class=CapabilityClass.PASSIVE,
+                    ),
+                    ToolCapability(
+                        name="cozybear_poc_validation",
+                        capability_class=CapabilityClass.ACTIVE,
+                    ),
+                    ToolCapability(
+                        name="bookworm_target_observation",
+                        capability_class=CapabilityClass.PASSIVE,
+                    ),
+                    ToolCapability(
+                        name="bookworm_poc_validation",
+                        capability_class=CapabilityClass.ACTIVE,
                     ),
                 ]
             )
@@ -281,13 +351,141 @@ class Runtime:
 
         raise RuntimeError("Unreachable retry state")
 
+    def _authorize_php(
+        self,
+        capability: str,
+        scope_binding: str,
+        target_url: str,
+        binding: str = "",
+    ) -> None:
+        if self.stopped():
+            raise PermissionError("Emergency stop is active")
+        if not self.approved("investigation", scope_binding):
+            raise PermissionError("PHP investigation approval is missing or expired")
+
+        consumed = int(
+            self.db.execute(
+                "SELECT COUNT(*) FROM audit WHERE run_id=? AND action='execution_intent'",
+                (self.run_id,),
+            ).fetchone()[0]
+        )
+        decision = self.engine.authorize(
+            request=AuthorizationRequest(
+                tool_name=capability,
+                target=HOST,
+                human_approval_granted=self.approved("validation", binding),
+            ),
+            scope=self.scope,
+            budget=ActionBudget(limit=ACTION_LIMIT, consumed=consumed),
+            emergency_stop=EmergencyStop(enabled=self.stopped()),
+        )
+        self.audit(
+            "policy_decision",
+            decision.model_dump(mode="json"),
+        )
+        if not decision.allowed:
+            raise PermissionError(decision.code.value)
+        self.audit(
+            "execution_intent",
+            {"capability": capability, "target": target_url},
+        )
+
+    def observe_php_target(self) -> None:
+        """Observe the fixed PHP page only after investigation approval."""
+        self._authorize_php("php_target_observation", PHP_SCOPE_BINDING, PHP_TARGET_URL)
+        status = get_cozybear_target_status()
+        self.audit(
+            "execution_result",
+            {
+                "capability": "php_target_observation",
+                "status": status.status,
+            },
+        )
+        if status.status != "available":
+            raise ValueError(f"PHP target unavailable: {status.reason}")
+
+    def run_php_poc(self, binding: str) -> PhpValidationResult:
+        """Invoke one fixed local PoC run after bound validation approval."""
+        self._authorize_php(
+            "cozybear_poc_validation",
+            PHP_SCOPE_BINDING,
+            PHP_TARGET_URL,
+            binding,
+        )
+        result = run_cozybear_validation(stop_requested=self.stopped)
+        self.audit(
+            "execution_result",
+            {
+                "capability": "cozybear_poc_validation",
+                "status": result.status,
+                "reason": result.reason,
+            },
+        )
+        return result
+
+    def observe_bookworm_target(self) -> None:
+        """Observe the fixed Bookworm page after investigation approval."""
+        self._authorize_php(
+            "bookworm_target_observation",
+            BOOKWORM_SCOPE_BINDING,
+            BOOKWORM_TARGET_URL,
+        )
+        status = get_php_bookworm_status()
+        self.audit(
+            "execution_resut",
+            {
+                "capability": "bookworm_target_observation",
+                "status": status.status,
+            },
+        )
+        if status.status != "available":
+            raise ValueError(f"Bookworm target unavailable: {status.reason}")
+        if not status.profile_match:
+            raise ValueError("Bookworm target profile mismatch")
+
+    def run_bookworm_poc(self, binding: str) -> PhpValidationResult:
+        """Invoke the fixed Bookworm PoC after bound validation approval."""
+        self._authorize_php(
+            "bookworm_poc_validation",
+            BOOKWORM_SCOPE_BINDING,
+            BOOKWORM_TARGET_URL,
+            binding,
+        )
+        result = run_php_validation(stop_requested=self.stopped)
+        self.audit(
+            "execution_result",
+            {
+                "capability": "bookworm_poc_validation",
+                "status": result.status,
+                "reason": result.reason,
+            },
+        )
+        return result
+
 
 def build_graph(
     runtime: Runtime, saver: SqliteSaver
 ) -> CompiledStateGraph[State, None, State, State]:
     def gate(state: State, kind: str, binding: str) -> State:
+        scenario = state.get("scenario_id", "path_traversal")
+        php = scenario in ("cozybear_php", "bookworm_php")
 
-        if kind == "investigation":
+        if scenario == "cozybear_php" and kind == "investigation":
+            operation = f"GET {PHP_TARGET_URL}; inspect the fixed local PHP page"
+        elif scenario == "cozybear_php":
+            operation = (
+                f"Run Cozybear PoC {PHP_POC_REVISION} against {PHP_TARGET_URL}; "
+                f"command={PHP_COMMAND}; retries=5; sha256={PHP_POC_SHA256}"
+            )
+        elif scenario == "bookworm_php" and kind == "investigation":
+            operation = f"GET {BOOKWORM_TARGET_URL}; inspect the fixed Bookworm PHP profile"
+        elif scenario == "bookworm_php":
+            operation = (
+                f"Run Bookworm PoC {BOOKWORM_POC_REVISION} against {BOOKWORM_TARGET_URL}; "
+                f"command={BOOKWORM_COMMAND}; profile=bookworm; retries={BOOKWORM_RETRIES};"
+                f"sha256={BOOKWORM_POC_SHA256}"
+            )
+        elif kind == "investigation":
             operation = (
                 f"GET http://{HOST}:{PORT}"
                 f"{PUBLIC_PATH}; "
@@ -305,7 +503,7 @@ def build_graph(
             {
                 "gate": kind,
                 "binding": binding,
-                "asset_id": ASSET_ID,
+                "asset_id": PHP_ASSET_ID if php else ASSET_ID,
                 "operation": operation,
                 "proposal": state.get("proposal"),
             }
@@ -316,7 +514,15 @@ def build_graph(
         return {"status": "approved" if allowed else "cancelled"}
 
     def scope_gate(state: State) -> State:
-        return gate(state, "investigation", SCOPE_BINDING)
+        scenario = state.get("scenario_id", "path_traversal")
+        binding = (
+            PHP_SCOPE_BINDING
+            if scenario == "cozybear_php"
+            else BOOKWORM_SCOPE_BINDING
+            if scenario == "bookworm_php"
+            else SCOPE_BINDING
+        )
+        return gate(state, "investigation", binding)
 
     def red(state: State) -> State:
         del state
@@ -390,8 +596,222 @@ def build_graph(
             ),
         }
 
+    def php_red(state: State) -> State:
+        del state
+        runtime.observe_php_target()
+
+        hypothesis = SecurityHypothesis(
+            hypothesis_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            kind=HypothesisKind.PHP_UPLOAD_PROGRESS_RCE,
+            rationale=(
+                "The authorized local PHP page is reachable. "
+                "A separately approved PoC run is required to assess the CVE."
+            ),
+        )
+        evidence = EvidenceRecord(
+            evidence_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            hypothesis_id=hypothesis.hypothesis_id,
+            kind=EvidenceKind.PASSIVE_HTTP_METADATA,
+            source=PHP_TARGET_URL,
+            summary="The fixed local PHP page returned its expected response.",
+            collected_at=datetime.now(UTC),
+        )
+        proposal = PhpValidationProposal(
+            proposal_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            hypothesis_id=hypothesis.hypothesis_id,
+            validation_kind=ValidationKind.CHECK_PHP_UPLOAD_PROGRESS_RCE,
+            requested_capability="cozybear_poc_validation",
+            rationale="Run the pinned PoC once against the fixed local PHP target.",
+            evidence_ids=(evidence.evidence_id,),
+            target_url=PHP_TARGET_URL,
+            poc_revision=PHP_POC_REVISION,
+            poc_sha256=PHP_POC_SHA256,
+            command=PHP_COMMAND,
+            retries=5,
+        )
+        runtime.audit("proposal_created", proposal.model_dump(mode="json"))
+        return {
+            "status": "proposed",
+            "hypothesis": hypothesis.model_dump(mode="json"),
+            "evidence": [evidence.model_dump(mode="json")],
+            "proposal": proposal.model_dump(mode="json"),
+        }
+
+    def php_validate(state: State) -> State:
+        proposal = PhpValidationProposal.model_validate(state["proposal"])
+        hypothesis = SecurityHypothesis.model_validate(state["hypothesis"])
+        evidence = [EvidenceRecord.model_validate(item) for item in state["evidence"]]
+
+        if (
+            proposal.asset_id != PHP_ASSET_ID
+            or hypothesis.asset_id != PHP_ASSET_ID
+            or hypothesis.kind is not HypothesisKind.PHP_UPLOAD_PROGRESS_RCE
+            or proposal.requested_capability != "cozybear_poc_validation"
+            or proposal.validation_kind is not ValidationKind.CHECK_PHP_UPLOAD_PROGRESS_RCE
+            or proposal.hypothesis_id != hypothesis.hypothesis_id
+            or proposal.evidence_ids != tuple(item.evidence_id for item in evidence)
+            or proposal.target_url != PHP_TARGET_URL
+            or proposal.poc_revision != PHP_POC_REVISION
+            or proposal.poc_sha256 != PHP_POC_SHA256
+            or proposal.command != PHP_COMMAND
+            or proposal.retries != 5
+            or any(
+                item.asset_id != PHP_ASSET_ID or item.hypothesis_id != hypothesis.hypothesis_id
+                for item in evidence
+            )
+        ):
+            raise ValueError("PHP proposal/evidence binding rejected")
+
+        result = runtime.run_php_poc(proposal_binding(proposal))
+        active = EvidenceRecord(
+            evidence_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            hypothesis_id=hypothesis.hypothesis_id,
+            kind=EvidenceKind.ACTIVE_VALIDATION,
+            source=PHP_TARGET_URL,
+            summary=f"Approved Cozybear run: {result.status} ({result.reason}).",
+            collected_at=datetime.now(UTC),
+        )
+        all_evidence = [*evidence, active]
+        state_update: State = {
+            "status": "completed" if result.status == "success" else "inconclusive",
+            "evidence": [item.model_dump(mode="json") for item in all_evidence],
+        }
+
+        if result.status == "unavailable":
+            state_update["status"] = "failed"
+            state_update["error"] = result.reason
+        elif result.status == "failed":
+            state_update["error"] = f"PoC produced no proof: {result.reason}"
+        else:
+            finding = Finding(
+                investigation_id=UUID(runtime.run_id),
+                title="CVE-2026-109618 reproduced in the local PHP lab",
+                description=("The approved pinned PoC produced the expected local command proof."),
+                status=FindingStatus.CONFIRMED,
+                evidence_ids=tuple(UUID(item.evidence_id) for item in all_evidence),
+            )
+            runtime.audit("finding_created", finding.model_dump(mode="json"))
+            state_update["finding"] = finding.model_dump(mode="json")
+
+        return state_update
+
+    def bookworm_red(state: State) -> State:
+        del state
+        runtime.observe_bookworm_target()
+
+        hypothesis = SecurityHypothesis(
+            hypothesis_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            kind=HypothesisKind.PHP_UPLOAD_PROGRESS_RCE,
+            rationale=(
+                "The authorized Bookworm PHP profile is reachable. "
+                "A separately approved PoC run is required to assess the CVE."
+            ),
+        )
+        evidence = EvidenceRecord(
+            evidence_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            hypothesis_id=hypothesis.hypothesis_id,
+            kind=EvidenceKind.PASSIVE_HTTP_METADATA,
+            source=BOOKWORM_TARGET_URL,
+            summary="The fixed local Bookworm PHP profile matched its expected runtime.",
+            collected_at=datetime.now(UTC),
+        )
+        proposal = BookwormValidationProposal(
+            proposal_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            hypothesis_id=hypothesis.hypothesis_id,
+            validation_kind=ValidationKind.CHECK_PHP_UPLOAD_PROGRESS_RCE,
+            requested_capability="bookworm_poc_validation",
+            rationale="Run the pinned Bookworm PoC once against the fixed local PHP target.",
+            evidence_ids=(evidence.evidence_id,),
+            target_url=BOOKWORM_TARGET_URL,
+            poc_revision=BOOKWORM_POC_REVISION,
+            poc_sha256=BOOKWORM_POC_SHA256,
+            command=BOOKWORM_COMMAND,
+            retries=BOOKWORM_RETRIES,
+        )
+        runtime.audit("proposal_created", proposal.model_dump(mode="json"))
+        return {
+            "status": "proposed",
+            "hypothesis": hypothesis.model_dump(mode="json"),
+            "evidence": [evidence.model_dump(mode="json")],
+            "proposal": proposal.model_dump(mode="json"),
+        }
+
+    def bookworm_validate(state: State) -> State:
+        proposal = BookwormValidationProposal.model_validate(state["proposal"])
+        hypothesis = SecurityHypothesis.model_validate(state["hypothesis"])
+        evidence = [EvidenceRecord.model_validate(item) for item in state["evidence"]]
+
+        if (
+            proposal.asset_id != PHP_ASSET_ID
+            or hypothesis.asset_id != PHP_ASSET_ID
+            or hypothesis.kind is not HypothesisKind.PHP_UPLOAD_PROGRESS_RCE
+            or proposal.requested_capability != "bookworm_poc_validation"
+            or proposal.validation_kind is not ValidationKind.CHECK_PHP_UPLOAD_PROGRESS_RCE
+            or proposal.hypothesis_id != hypothesis.hypothesis_id
+            or proposal.evidence_ids != tuple(item.evidence_id for item in evidence)
+            or proposal.target_url != BOOKWORM_TARGET_URL
+            or proposal.poc_revision != BOOKWORM_POC_REVISION
+            or proposal.poc_sha256 != BOOKWORM_POC_SHA256
+            or proposal.command != BOOKWORM_COMMAND
+            or proposal.retries != BOOKWORM_RETRIES
+            or proposal.timeout_seconds != BOOKWORM_TIMEOUT
+            or any(
+                item.asset_id != PHP_ASSET_ID or item.hypothesis_id != hypothesis.hypothesis_id
+                for item in evidence
+            )
+        ):
+            raise ValueError("Bookworm proposal/evidence binding rejected")
+
+        result = runtime.run_bookworm_poc(proposal_binding(proposal))
+        active = EvidenceRecord(
+            evidence_id=str(uuid4()),
+            asset_id=PHP_ASSET_ID,
+            hypothesis_id=hypothesis.hypothesis_id,
+            kind=EvidenceKind.ACTIVE_VALIDATION,
+            source=BOOKWORM_TARGET_URL,
+            summary=f"Approved Bookworm run: {result.status} ({result.reason}).",
+            collected_at=datetime.now(UTC),
+        )
+        all_evidence = [*evidence, active]
+        state_update: State = {
+            "status": "completed" if result.status == "success" else "inconclusive",
+            "evidence": [item.model_dump(mode="json") for item in all_evidence],
+        }
+
+        if result.status == "unavailable":
+            state_update["status"] = "failed"
+            state_update["error"] = result.reason
+        elif result.status == "failed":
+            state_update["error"] = f"PoC produced no proof: {result.reason}"
+        else:
+            finding = Finding(
+                investigation_id=UUID(runtime.run_id),
+                title="CVE-2026-109618 reproduced by the Bookworm PoC in the local PHP lab",
+                description=("The approved pinned Bookworm PoC produced the expected local proof."),
+                status=FindingStatus.CONFIRMED,
+                evidence_ids=tuple(UUID(item.evidence_id) for item in all_evidence),
+            )
+            runtime.audit("finding_created", finding.model_dump(mode="json"))
+            state_update["finding"] = finding.model_dump(mode="json")
+
+        return state_update
+
     def validation_gate(state: State) -> State:
-        proposal = ValidationProposal.model_validate(state["proposal"])
+        proposal_type = (
+            BookwormValidationProposal
+            if state.get("scenario_id") == "bookworm_php"
+            else PhpValidationProposal
+            if state.get("scenario_id") == "cozybear_php"
+            else ValidationProposal
+        )
+        proposal = proposal_type.model_validate(state["proposal"])
         return gate(state, "validation", proposal_binding(proposal))
 
     def validate(state: State) -> State:
@@ -502,18 +922,71 @@ def build_graph(
     def validate_node(state: State) -> State:
         return guarded(validate, state)
 
+    def php_red_node(state: State) -> State:
+        return guarded(php_red, state)
+
+    def php_validate_node(state: State) -> State:
+        return guarded(php_validate, state)
+
+    def bookworm_red_node(state: State) -> State:
+        return guarded(bookworm_red, state)
+
+    def bookworm_validate_node(state: State) -> State:
+        return guarded(bookworm_validate, state)
+
     graph = StateGraph[State, None, State, State](State)
     graph.add_node("scope_gate", scope_gate)
     graph.add_node("red", red_node)
     graph.add_node("validation_gate", validation_gate)
     graph.add_node("validate", validate_node)
+    graph.add_node("php_red", php_red_node)
+    graph.add_node("php_validate", php_validate_node)
+    graph.add_node("bookworm_red", bookworm_red_node)
+    graph.add_node("bookworm_validate", bookworm_validate_node)
     graph.add_edge(START, "scope_gate")
-    graph.add_conditional_edges("scope_gate", lambda s: "red" if s["status"] == "approved" else END)
     graph.add_conditional_edges(
-        "red", lambda s: "validation_gate" if s["status"] == "proposed" else END
+        "scope_gate",
+        lambda s: (
+            (
+                "php_red"
+                if s.get("scenario_id") == "cozybear_php"
+                else "bookworm_red"
+                if s.get("scenario_id") == "bookworm_php"
+                else "red"
+            )
+            if s["status"] == "approved"
+            else END
+        ),
     )
     graph.add_conditional_edges(
-        "validation_gate", lambda s: "validate" if s["status"] == "approved" else END
+        "red",
+        lambda s: "validation_gate" if s["status"] == "proposed" else END,
+    )
+    graph.add_conditional_edges(
+        "php_red",
+        lambda s: "validation_gate" if s["status"] == "proposed" else END,
+    )
+
+    graph.add_conditional_edges(
+        "bookworm_red",
+        lambda s: "validation_gate" if s["status"] == "proposed" else END,
+    )
+
+    graph.add_conditional_edges(
+        "validation_gate",
+        lambda s: (
+            (
+                "php_validate"
+                if s.get("scenario_id") == "cozybear_php"
+                else "bookworm_validate"
+                if s.get("scenario_id") == "bookworm_php"
+                else "validate"
+            )
+            if s["status"] == "approved"
+            else END
+        ),
     )
     graph.add_edge("validate", END)
+    graph.add_edge("php_validate", END)
+    graph.add_edge("bookworm_validate", END)
     return graph.compile(checkpointer=saver)

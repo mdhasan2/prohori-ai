@@ -15,6 +15,7 @@ export interface WorkflowState {
     evidence?: Record<string, unknown>[]
     finding?: Record<string, unknown>
     error?: string
+    scenario_id?: 'path_traversal' | 'cozybear_php' | 'bookworm_php'
 }
 
 export interface RunResponse {

@@ -27,7 +27,6 @@ from prohori_ai.application.php_demo_service import (
     get_php_demo_readiness,
     get_php_lab_health,
     get_php_poc_compatibility,
-    run_php_validation,
 )
 from prohori_ai.domain.php_demo import (
     PhpBookwormStatus,
@@ -36,13 +35,16 @@ from prohori_ai.domain.php_demo import (
     PhpDemoReadiness,
     PhpLabHealth,
     PhpPocCompatibility,
-    PhpValidationResult,
 )
 from prohori_ai.domain.security_asset import SecurityAsset
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class CreateRunRequest(StrictModel):
+    scenario_id: Literal["path_traversal", "cozybear_php", "bookworm_php"] = "path_traversal"
 
 
 class HealthResponse(StrictModel):
@@ -267,16 +269,6 @@ def create_app(directory: Path | None = None, allowed_origins: set[str] | None =
         response.headers["Cache-Control"] = "no-store"
         return get_php_bookworm_status()
 
-    @app.post(
-        "/api/demos/php/validate",
-        response_model=PhpValidationResult,
-        tags=["demos"],
-        operation_id="runPhpValidation",
-    )
-    def php_validate(body: StrictModel, response: Response) -> PhpValidationResult:
-        response.headers["Cache-Control"] = "no-store"
-        return run_php_validation()
-
     @app.get(
         "/api/demos/php/cve-2026-109618/cozybear/readiness",
         response_model=PhpCozybearReadiness,
@@ -298,29 +290,16 @@ def create_app(directory: Path | None = None, allowed_origins: set[str] | None =
         return get_cozybear_target_status()
 
     @app.post(
-        "/api/demos/php/cve-2026-109618/cozybear/validate",
-        response_model=PhpValidationResult,
-        tags=["demos"],
-        operation_id="runCozybearValidation",
-    )
-    def cozybear_validate(
-        body: StrictModel,
-        response: Response,
-    ) -> PhpValidationResult:
-        response.headers["Cache-Control"] = "no-store"
-        return run_cozybear_validation()
-
-    @app.post(
         "/api/runs",
         response_model=RunResponse,
         status_code=201,
         responses=ERROR_RESPONSES,
         operation_id="createRun",
     )
-    def create_run(body: StrictModel) -> RunResponse:
-        # An empty JSON object is intentional: callers cannot choose
-        # arbitrary targets, tools, or initial graph state.
-        return RunResponse.model_validate(service.create_run())
+    def create_run(body: CreateRunRequest) -> RunResponse:
+        # Only a fixed scenario is selectable. Targets and tools remain
+        # controlled by the backend.
+        return RunResponse.model_validate(service.create_run(body.scenario_id))
 
     @app.get(
         "/api/runs/{run_id}",

@@ -51,8 +51,8 @@ it('checks on demand and never enables PHP validation', async () => {
     expect(screen.getByText('aarch64')).toBeInTheDocument()
 
     expect(
-        screen.getByRole('button', { name: 'Run PHP validation' }),
-    ).toBeDisabled()
+        screen.queryByRole('button', { name: 'Run PHP validation' }),
+    ).not.toBeInTheDocument()
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledWith(
