@@ -206,6 +206,21 @@ export default function App() {
           New investigation
         </button>
 
+        <button
+          disabled={busy || stopped || needsRefresh}
+          onClick={() => void perform(() => createRun('cozybear_php'), true)}
+        >
+          New PHP investigation
+        </button>
+
+        <button
+          disabled={busy || stopped || needsRefresh}
+          onClick={() => void perform(() => createRun('bookworm_php'), true)}
+        >
+          New Bookworm investigation
+        </button>
+
+
         <label htmlFor="run-id"> Run ID</label>
         <input
           id="run-id"
@@ -253,12 +268,20 @@ export default function App() {
             <h2>Investigation</h2>
             <p>Run: {run.run_id}</p>
             <p>Status: {run.status}</p>
-            <p>Target: http://127.0.0.1:18080/</p>
+            <p>
+              Target: {run.state.scenario_id === 'cozybear_php'
+                ? 'http://127.0.0.1:18083/index.php'
+                : run.state.scenario_id === 'bookworm_php'
+                  ? 'http://127.0.0.1:18082/index.php'
+                  : 'http://127.0.0.1:18080/'}
+            </p>
             <p>
               Check:{' '}
               {run.state.hypothesis?.kind === 'path_traversal'
                 ? 'Path traversal'
-                : 'Not identified in this run'}
+                : run.state.hypothesis?.kind === 'php_upload_progress_rce'
+                  ? 'PHP upload progress RCE'
+                  : 'Not identified in this run'}
             </p>
             {run.status === 'interrupted' && (
               <p>

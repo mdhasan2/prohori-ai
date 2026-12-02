@@ -64,11 +64,12 @@ describe('PhpDemoPanel', () => {
                 `/blob/${readiness.poc_revision}/poc_109618.py`,
         )
 
-        const runButton = screen.getByRole('button', {
-            name: 'Run PHP validation',
-        })
-        expect(runButton).toBeDisabled()
-        fireEvent.click(runButton)
+        expect(
+            screen.queryByRole('button', { name: 'Run PHP validation' }),
+        ).not.toBeInTheDocument()
+        expect(
+            screen.getByText(/Use New Bookworm investigation to request approval/),
+        ).toBeInTheDocument()
 
         expect(fetchMock).toHaveBeenCalledTimes(1)
         expect(fetchMock).toHaveBeenCalledWith(
@@ -114,8 +115,8 @@ describe('PhpDemoPanel', () => {
             'Server returned an invalid PHP demo readiness response.',
         )
         expect(
-            screen.getByRole('button', { name: 'Run PHP validation' }),
-        ).toBeDisabled()
+            screen.queryByRole('button', { name: 'Run PHP validation' }),
+        ).not.toBeInTheDocument()
         expect(
             screen.queryByRole('link', { name: 'Reviewed PoC source' }),
         ).not.toBeInTheDocument()

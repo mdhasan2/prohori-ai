@@ -10,7 +10,6 @@ import type {
     PhpPocCompatibility,
     PhpBookwormStatus,
     PhpBookwormObservation,
-    PhpValidationResult,
     PhpCozybearReadiness,
     PhpCozybearTargetStatus,
 } from './types'
@@ -113,8 +112,10 @@ export async function getHealth(): Promise<HealthResponse> {
     }
 }
 
-export function createRun(): Promise<RunResponse> {
-    return post('/runs', {})
+export function createRun(
+    scenarioId: 'path_traversal' | 'cozybear_php' | 'bookworm_php' = "path_traversal",
+): Promise<RunResponse> {
+    return post('/runs', { scenario_id: scenarioId })
 }
 
 export function getRun(runId: string): Promise<RunResponse> {
@@ -210,23 +211,6 @@ export async function getPhpDemoReadiness(): Promise<PhpDemoReadiness> {
     }
 
     return body
-}
-
-export async function runPhpValidation(): Promise<PhpValidationResult> {
-    const body = await post<unknown>('/demos/php/validate', {})
-
-    if (
-        typeof body !== 'object' || body === null ||
-        !('status' in body) || !('reason' in body) || !('proof' in body) ||
-        (body.status !== 'success' &&
-         body.status !== 'failed' &&
-         body.status !== 'unavailable') ||
-        typeof body.reason !== 'string' ||
-        (body.proof !== null && body.proof !== 'string')
-    ) {
-        throw new Error('Server returned an invalid PHP validation response.')
-    }
-    return body as PhpValidationResult
 }
 
 function isPhpLabHealth(value: unknown): value is PhpLabHealth {
@@ -412,23 +396,23 @@ export async function getCozybearTargetStatus(): Promise<PhpCozybearTargetStatus
     throw new Error('Invalid Cozybear target response.')
 }
 
-export async function runCozybearValidation(): Promise<PhpValidationResult> {
-    const body = await post<unknown>(`${cozybearPath}/validate`, {})
+// export async function runCozybearValidation(): Promise<PhpValidationResult> {
+//     const body = await post<unknown>(`${cozybearPath}/validate`, {})
 
-    if (typeof body !== 'object' || body === null) {
-        throw new Error('Invalid Cozybear validation response.')
-    }
+//     if (typeof body !== 'object' || body === null) {
+//         throw new Error('Invalid Cozybear validation response.')
+//     }
 
-    const data = body as Record<string, unknown>
-    if (
-        (data.status !== 'success' &&
-         data.status !== 'failed' &&
-         data.status !== 'unavailable') ||
-        typeof data.reason !== 'string' ||
-        (data.proof !== null && typeof data.proof !== 'string')
-    ) {
-        throw new Error('Invalid Cozybear validation response.')
-    }
+//     const data = body as Record<string, unknown>
+//     if (
+//         (data.status !== 'success' &&
+//          data.status !== 'failed' &&
+//          data.status !== 'unavailable') ||
+//         typeof data.reason !== 'string' ||
+//         (data.proof !== null && typeof data.proof !== 'string')
+//     ) {
+//         throw new Error('Invalid Cozybear validation response.')
+//     }
 
-    return data as unknown as PhpValidationResult
-}
+//     return data as unknown as PhpValidationResult
+// }

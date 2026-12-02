@@ -12,7 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command, StateSnapshot
 
-from prohori_ai.application.local_workflow import Runtime, build_graph
+from prohori_ai.application.local_workflow import Runtime, ScenarioId, build_graph
 
 Gate = Literal["investigation", "validation"]
 
@@ -155,7 +155,7 @@ class LocalWorkflowService:
             stopped=runtime.stopped(),
         )
 
-    def create_run(self) -> RunView:
+    def create_run(self, scenario_id: ScenarioId = "path_traversal") -> RunView:
         """Create a run and advance only to its first approval gate."""
         with _WORKFLOW_LOCK:
             run_id = str(uuid4())
@@ -167,7 +167,7 @@ class LocalWorkflowService:
                         "starting a new investigation."
                     )
 
-                graph.invoke({"status": "created"}, config)
+                graph.invoke({"status": "created", "scenario_id": scenario_id}, config)
 
                 return self._view(
                     run_id,

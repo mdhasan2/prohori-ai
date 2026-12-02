@@ -5,9 +5,11 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from http.client import HTTPException
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 
 from prohori_ai.domain.php_demo import (
     PhpBookwormAvailable,
@@ -31,6 +33,9 @@ POC_PATH = LAB_DIR / "poc_109618.py"
 PROOF_DIR = LAB_DIR / "out"
 PROOF_FILE = PROOF_DIR / "p1"
 TARGET_URL = "http://127.0.0.1:18082/index.php"
+POC_COMMAND = "id>/out/p1"
+POC_RETRIES = 2
+POC_TIMEOUT = 20
 
 _validation_lock = Lock()
 
@@ -109,7 +114,9 @@ def get_php_bookworm_status() -> PhpBookwormStatus:
     )
 
 
-def run_php_validation() -> PhpValidationResult:
+def run_php_validation(
+    stop_requested: Callable[[], bool] | None = None,
+) -> PhpValidationResult:
     """Run the piined PoC against the fixed loopback fixture only."""
     if not validation_configured():
         return PhpValidationResult(status="unavailable", reason="validation_not_configured")
@@ -120,6 +127,9 @@ def run_php_validation() -> PhpValidationResult:
 
     if not _validation_lock.acquire(blocking=False):
         return PhpValidationResult(status="unavailable", reason="validation_already_running")
+
+    if stop_requested is not None and stop_requested():
+        return PhpValidationResult(status="unavailable", reason="emergency_stop_active")
 
     try:
         try:
@@ -134,42 +144,67 @@ def run_php_validation() -> PhpValidationResult:
             "--profile",
             "bookworm",
             "--cmd",
-            "id>/out/p1",
+            POC_COMMAND,
             "--proof-file",
             str(PROOF_FILE),
             "--no-auto-offsets",
             "--offsets-file",
             "",
             "--timeout",
-            "20",
+            str(POC_TIMEOUT),
             "--retries",
-            "2",
+            str(POC_RETRIES),
         ]
 
         try:
-            completed = subprocess.run(  # noqa: S603
+            with subprocess.Popen(  # noqa: S603
                 command,
                 cwd=LAB_DIR,
-                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=600,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            return PhpValidationResult(status="failed", reason="poc_timeout")
+            ) as process:
+                deadline = monotonic() + 600
+
+                while True:
+                    if stop_requested is not None and stop_requested():
+                        process.terminate()
+                        try:
+                            process.communicate(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.communicate()
+                        return PhpValidationResult(
+                            status="unavailable",
+                            reason="emergency_stop_active",
+                        )
+
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        process.kill()
+                        process.communicate()
+                        return PhpValidationResult(status="failed", reason="poc_timeout")
+
+                    try:
+                        stdout, stderr = process.communicate(timeout=min(0.25, remaining))
+                        returncode = process.returncode
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
         except OSError:
             return PhpValidationResult(status="unavailable", reason="poc_launch_failed")
 
-        print(f"PoC exit code: {completed.returncode}", file=sys.stderr)
-        print(f"PoC stderr: {completed.stderr[-4000:]}", file=sys.stderr)
-        print(f"PoC stdout: {completed.stdout[-4000:]}", file=sys.stderr)
+        print(f"PoC exit code: {returncode}", file=sys.stderr)
+        print(f"PoC stderr: {stderr[-4000:]}", file=sys.stderr)
+        print(f"PoC stdout: {stdout[-4000:]}", file=sys.stderr)
 
         try:
             proof = PROOF_FILE.read_text(encoding="utf-8").strip()
         except OSError:
             proof = ""
 
-        if completed.returncode == 0 and re.fullmatch(
+        if returncode == 0 and re.fullmatch(
             r"uid=\d+\([^\n)]*\) gid=\d+([^\n)]*\)(?: groups-.*)?",
             proof,
         ):
@@ -180,7 +215,7 @@ def run_php_validation() -> PhpValidationResult:
             ("LIBPHP_LEAK_FAILED", "libphp_leak_failed"),
             ("EXPLOIT_FAILED", "proof_not_observed"),
         ):
-            if marker in completed.stderr:
+            if marker in stderr:
                 return PhpValidationResult(status="failed", reason=reason)
 
         return PhpValidationResult(status="failed", reason="proof_not_observed")

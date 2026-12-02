@@ -5,9 +5,11 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 
 from prohori_ai.domain.php_demo import (
     PhpCozybearReadiness,
@@ -38,6 +40,9 @@ def cozybear_configured() -> bool:
             POC_PATH.is_file()
             and not POC_PATH.is_symlink()
             and hashlib.sha256(POC_PATH.read_bytes()).hexdigest() == POC_SHA256
+            and PROOF_DIR.is_dir()
+            and not PROOF_DIR.is_symlink()
+            and os.access(PROOF_DIR, os.W_OK)
         )
     except OSError:
         return False
@@ -78,7 +83,9 @@ def get_cozybear_target_status() -> PhpCozybearTargetStatus:
         connection.close()
 
 
-def run_cozybear_validation() -> PhpValidationResult:
+def run_cozybear_validation(
+    stop_requested: Callable[[], bool] | None = None,
+) -> PhpValidationResult:
     if not cozybear_configured():
         return PhpValidationResult(
             status="unavailable",
@@ -96,6 +103,12 @@ def run_cozybear_validation() -> PhpValidationResult:
         return PhpValidationResult(
             status="unavailable",
             reason="validation_already_running",
+        )
+
+    if stop_requested is not None and stop_requested():
+        return PhpValidationResult(
+            status="unavailable",
+            reason="emergency_stop_active",
         )
 
     try:
@@ -123,35 +136,60 @@ def run_cozybear_validation() -> PhpValidationResult:
         ]
 
         try:
-            completed = subprocess.run(  # noqa: S603
+            with subprocess.Popen(  # noqa: S603
                 command,
                 cwd=LAB_DIR,
-                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
-                timeout=600,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            return PhpValidationResult(
-                status="failed",
-                reason="poc_timeout",
-            )
+            ) as process:
+                deadline = monotonic() + 600
+
+                while True:
+                    if stop_requested is not None and stop_requested():
+                        process.terminate()
+                        try:
+                            process.communicate(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            process.communicate()
+                        return PhpValidationResult(
+                            status="unavailable",
+                            reason="emergecy_stop_active",
+                        )
+
+                    remaining = deadline - monotonic()
+                    if remaining <= 0:
+                        process.kill()
+                        process.communicate()
+                        return PhpValidationResult(
+                            status="failed",
+                            reason="poc_timeout",
+                        )
+
+                    try:
+                        stdout, stderr = process.communicate(timeout=min(0.25, remaining))
+                        returncode = process.returncode
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
         except OSError:
             return PhpValidationResult(
                 status="unavailable",
                 reason="poc_launch_failed",
             )
 
-        print(f"Cozybear PoC exit code: {completed.returncode}", file=sys.stderr)
-        print(f"Cozybear PoC stderr: {completed.stderr[-4000:]}", file=sys.stderr)
-        print(f"Cozybear PoC stdout: {completed.stdout[-4000:]}", file=sys.stderr)
+        print(f"Cozybear PoC exit code: {returncode}", file=sys.stderr)
+        print(f"Cozybear PoC stderr: {stderr[-4000:]}", file=sys.stderr)
+        print(f"Cozybear PoC stdout: {stdout[-4000:]}", file=sys.stderr)
 
         try:
             proof = PROOF_FILE.read_text(encoding="utf-8").strip()
         except (OSError, UnicodeError):
             proof = ""
 
-        if completed.returncode == 0 and re.fullmatch(
+        if returncode == 0 and re.fullmatch(
             r"uid=\d+\([^)]+\) gid=\d+\([^)]+\)(?: groups=.*)?",
             proof,
         ):
@@ -161,13 +199,13 @@ def run_cozybear_validation() -> PhpValidationResult:
                 proof=proof,
             )
 
-        stderr = completed.stderr.lower()
+        stderr_lower = stderr.lower()
         for marker, reason in (
             ("heap leak failed", "heap_leak_failed"),
             ("libphp leak failed", "libphp_leak_failed"),
             ("no proof produced", "proof_not_observed"),
         ):
-            if marker in stderr:
+            if marker in stderr_lower:
                 return PhpValidationResult(status="failed", reason=reason)
 
         return PhpValidationResult(
