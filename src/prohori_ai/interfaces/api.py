@@ -6,6 +6,7 @@ from uuid import UUID
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from mcp.server import MCPServer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -28,6 +29,7 @@ from prohori_ai.application.php_demo_service import (
     get_php_lab_health,
     get_php_poc_compatibility,
 )
+from prohori_ai.application.red_discovery_service import RedDiscoveryService
 from prohori_ai.domain.php_demo import (
     PhpBookwormStatus,
     PhpCozybearReadiness,
@@ -36,7 +38,10 @@ from prohori_ai.domain.php_demo import (
     PhpLabHealth,
     PhpPocCompatibility,
 )
+from prohori_ai.domain.poc_discovery import DiscoveryReview
 from prohori_ai.domain.security_asset import SecurityAsset
+from prohori_ai.infrastructure.mcp_poc_catalog import McpPoCCatalog
+from prohori_ai.mcp.pocs.server import create_poc_catalog_server
 
 
 class StrictModel(BaseModel):
@@ -102,9 +107,20 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
-def create_app(directory: Path | None = None, allowed_origins: set[str] | None = None) -> FastAPI:
+def create_app(
+    directory: Path | None = None,
+    allowed_origins: set[str] | None = None,
+    poc_catalog_server: MCPServer | None = None,
+) -> FastAPI:
     service = LocalWorkflowService(directory)
     inventory = InventoryService()
+    catalog_server = (
+        poc_catalog_server if poc_catalog_server is not None else create_poc_catalog_server()
+    )
+    discovery = RedDiscoveryService(
+        McpPoCCatalog(catalog_server),
+        inventory,
+    )
 
     origins = (
         allowed_origins
@@ -353,6 +369,21 @@ def create_app(directory: Path | None = None, allowed_origins: set[str] | None =
         allowed_hosts=["127.0.0.1", "localhost"],
         www_redirect=False,
     )
+
+    @app.get(
+        "/api/red/poc-candidates",
+        response_model=DiscoveryReview,
+        tags=["discovery"],
+        operation_id="discoverDemoPhpPoCCandidates",
+    )
+    async def discover_demo_php_pocs(
+        response: Response,
+    ) -> DiscoveryReview:
+        if (service.directory / "STOP").exists():
+            raise WorkflowConflictError("Emergency stop is active.")
+
+        response.headers["Cache-Control"] = "no-store"
+        return await discovery.discover_demo_php()
 
     return app
 

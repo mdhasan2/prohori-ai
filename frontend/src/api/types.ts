@@ -183,3 +183,31 @@ export type PhpCozybearTargetStatus =
         status: 'unavailable'
         reason: 'unreachable' | 'timeout' | 'invalid_response'
     }
+
+export interface PoCCandidate {
+    cve_id: string
+    repository: string
+    source_url: string
+    source: 'github_repository_search'
+}
+
+export interface PoCReviewProposal {
+    proposal_id: string
+    asset_id: string
+    cve_id: string
+    exposure_evidence_id: string
+    candidate: PoCCandidate
+    status: 'review_required'
+}
+
+export interface DiscoveryReview {
+    exposure: {
+        asset_id: string
+        cve_id: string
+        component: string
+        version: string
+        evidence_id: string
+    }
+    proposals: PoCReviewProposal[]
+    search_compete: boolean
+}

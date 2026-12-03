@@ -18,6 +18,7 @@ import ApprovalPanel from './components/ApprovalPanel'
 import InvestigationResult from './components/InvestigationResult'
 import AuditTimeline from './components/AuditTimeline'
 import InventoryPanel from './components/InventoryPanel'
+import PoCDiscoveryPanel from './components/PoCDiscoveryPanel'
 import OperatorShell from './components/OperatorShell'
 import PhpDemoPanel from './components/PhpDemoPanel'
 import PhpCozybearPanel from './components/PhpCozybearPanel'
@@ -189,9 +190,10 @@ export default function App() {
       healthError={healthError}
     >
       <div id="inventory-section" tabIndex={-1}>
-        <InventoryPanel/>
+        <InventoryPanel />
       </div>
 
+      <PoCDiscoveryPanel stopped={stopped} />
       <PhpDemoPanel />
       <PhpCozybearPanel />
       <section

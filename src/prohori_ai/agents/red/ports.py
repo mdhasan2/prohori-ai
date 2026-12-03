@@ -6,6 +6,14 @@ from prohori_ai.agents.red.models import (
     ObservedAsset,
     SecurityHypothesis,
 )
+from prohori_ai.domain.poc_discovery import PoCSearchResult
+
+
+class PoCCatalogPort(Protocol):
+    async def search(
+        self,
+        cve_id: str,
+    ) -> PoCSearchResult: ...
 
 
 class AssetObservationPort(Protocol):

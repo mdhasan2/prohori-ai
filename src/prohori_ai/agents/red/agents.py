@@ -1,4 +1,6 @@
 # class RedAgent
+from hashlib import sha256
+
 from prohori_ai.agents.red.models import (
     EvidenceRecord,
     ObservedAsset,
@@ -9,8 +11,10 @@ from prohori_ai.agents.red.ports import (
     AssetObservationPort,
     HypothesisGenerator,
     PassiveEvidencePort,
+    PoCCatalogPort,
 )
 from prohori_ai.agents.red.proposals import propose_validation
+from prohori_ai.domain.poc_discovery import Exposure, PoCReviewProposal
 
 
 class RedAgent:
@@ -18,12 +22,14 @@ class RedAgent:
         self,
         *,
         asset_observer: AssetObservationPort,
-        hypthesis_generator: HypothesisGenerator,
+        hypothesis_generator: HypothesisGenerator,
         passive_evidence: PassiveEvidencePort,
+        poc_catalog: PoCCatalogPort,
     ) -> None:
         self._asset_observer = asset_observer
-        self._hypothesis_generator = hypthesis_generator
+        self._hypothesis_generator = hypothesis_generator
         self._passive_evidence = passive_evidence
+        self._poc_catalog = poc_catalog
 
     async def observe(
         self,
@@ -54,3 +60,38 @@ class RedAgent:
             hypothesis,
             evidence,
         )
+
+    async def discover_pocs(
+        self,
+        exposures: tuple[Exposure, ...],
+        *,
+        allowlisted_asset_ids: frozenset[str],
+    ) -> tuple[PoCReviewProposal, ...]:
+        proposals: list[PoCReviewProposal] = []
+
+        for exposure in exposures:
+            if exposure.asset_id not in allowlisted_asset_ids:
+                raise PermissionError("Exposure asset is outside the trusted inventory")
+
+            result = await self._poc_catalog.search(
+                exposure.cve_id,
+            )
+            if result.cve_id != exposure.cve_id:
+                raise ValueError("Candidate returned a different CVE")
+
+            for candidate in result.candidates:
+                if candidate.cve_id != exposure.cve_id:
+                    raise ValueError("Candidate returned for a different CVE")
+
+                identity = f"{exposure.asset_id}|{exposure.cve_id}|{candidate.repository}"
+                proposals.append(
+                    PoCReviewProposal(
+                        proposal_id=sha256(identity.encode()).hexdigest(),
+                        asset_id=exposure.asset_id,
+                        cve_id=exposure.cve_id,
+                        exposure_evidence_id=exposure.evidence_id,
+                        candidate=candidate,
+                    )
+                )
+
+        return tuple(proposals)
