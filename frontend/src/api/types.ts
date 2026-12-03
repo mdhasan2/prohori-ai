@@ -209,5 +209,7 @@ export interface DiscoveryReview {
         evidence_id: string
     }
     proposals: PoCReviewProposal[]
-    search_compete: boolean
+    search_complete: boolean
+    captured_at: string
+    snapshot_sha256: string
 }

@@ -416,7 +416,15 @@ export async function getPoCCandidates(): Promise<DiscoveryReview> {
         typeof exposure.version !== 'string' ||
         typeof exposure.evidence_id !== 'string'||
         typeof body.search_complete !== 'boolean' ||
+        typeof body.captured_at !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(
+            body.captured_at,
+        ) ||
+        Number.isNaN(Date.parse(body.captured_at)) ||
+        typeof body.snapshot_sha256 !== 'string' ||
+        !/^[0-9a-f]{64}$/.test(body.snapshot_sha256) ||
         !Array.isArray(body.proposals)
+
     ) {
         throw new Error('Invalid PoC discovery response.')
     }
