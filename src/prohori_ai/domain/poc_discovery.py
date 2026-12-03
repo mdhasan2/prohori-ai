@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -47,3 +48,5 @@ class DiscoveryReview(BaseModel):
     exposure: Exposure
     proposals: tuple[PoCReviewProposal, ...]
     search_complete: bool
+    captured_at: datetime
+    snapshot_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")

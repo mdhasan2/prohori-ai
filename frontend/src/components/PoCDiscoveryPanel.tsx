@@ -67,10 +67,23 @@ export default function PoCDiscoveryPanel({ stopped }: Props ) {
                         {state.review.exposure.cve_id}.
                     </p>
                     <p>
-                        Coverage: {state.review.search_compete
+                        Coverage: {state.review.search_complete
                             ? 'Configured search completed'
                             : 'Incomplete; additional results may exist'}
                     </p>
+                    <p>
+                        Captured:{' '}
+                        <time dateTime={state.review.captured_at}>
+                            {state.review.captured_at}
+                        </time>
+                    </p>
+                    <details>
+                        <summary>Discovery snapshot JSON</summary>
+                        <p>
+                            SHA-256: <code>{state.review.snapshot_sha256}</code>
+                        </p>
+                        <pre>{JSON.stringify(state.review, null, 2)}</pre>
+                    </details>
 
                     {state.review.proposals.length === 0 ? (
                         <p>No candidate returned by this search.</p>
@@ -81,7 +94,7 @@ export default function PoCDiscoveryPanel({ stopped }: Props ) {
                                     <a
                                         href={proposal.candidate.source_url}
                                         target="_blank"
-                                        rel="nonopener noreferrer"
+                                        rel="noopener noreferrer"
                                     >
                                         {proposal.candidate.repository}
                                     </a>
