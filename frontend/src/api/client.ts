@@ -12,6 +12,7 @@ import type {
     PhpBookwormObservation,
     PhpCozybearReadiness,
     PhpCozybearTargetStatus,
+    DiscoveryReview,
 } from './types'
 
 import {
@@ -396,23 +397,53 @@ export async function getCozybearTargetStatus(): Promise<PhpCozybearTargetStatus
     throw new Error('Invalid Cozybear target response.')
 }
 
-// export async function runCozybearValidation(): Promise<PhpValidationResult> {
-//     const body = await post<unknown>(`${cozybearPath}/validate`, {})
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null
+}
 
-//     if (typeof body !== 'object' || body === null) {
-//         throw new Error('Invalid Cozybear validation response.')
-//     }
+export async function getPoCCandidates(): Promise<DiscoveryReview> {
+    const body = await request<unknown>('/red/poc-candidates')
 
-//     const data = body as Record<string, unknown>
-//     if (
-//         (data.status !== 'success' &&
-//          data.status !== 'failed' &&
-//          data.status !== 'unavailable') ||
-//         typeof data.reason !== 'string' ||
-//         (data.proof !== null && typeof data.proof !== 'string')
-//     ) {
-//         throw new Error('Invalid Cozybear validation response.')
-//     }
+    if (!isRecord(body) || !isRecord(body.exposure)) {
+        throw new Error('Invalid PoC discovery response.')
+    }
 
-//     return data as unknown as PhpValidationResult
-// }
+    const exposure = body.exposure
+    if (
+        exposure.asset_id !== 'demo-php-app' ||
+        exposure.cve_id !== 'CVE-2026-109618' ||
+        typeof exposure.component !== 'string' ||
+        typeof exposure.version !== 'string' ||
+        typeof exposure.evidence_id !== 'string'||
+        typeof body.search_complete !== 'boolean' ||
+        !Array.isArray(body.proposals)
+    ) {
+        throw new Error('Invalid PoC discovery response.')
+    }
+    const valid = body.proposals.every((value: unknown) => {
+        if (!isRecord(value) || !isRecord(value.candidate)) return false
+        const candidate = value.candidate
+        return (
+            typeof value.proposal_id === 'string' &&
+            /^[0-9a-f]{64}$/.test(value.proposal_id) &&
+            value.asset_id === exposure.asset_id &&
+            value.cve_id === exposure.cve_id &&
+            value.exposure_evidence_id === exposure.evidence_id &&
+            value.status === 'review_required' &&
+            candidate.cve_id === exposure.cve_id &&
+            candidate.source === 'github_repository_search' &&
+            typeof candidate.repository === 'string' &&
+            /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(
+                candidate.repository,
+            ) &&
+            candidate.source_url ===
+                `https://github.com/${candidate.repository}`
+        )
+    })
+
+    if (!valid) {
+        throw new Error('Invalid PoC discovery response.')
+    }
+
+    return body as unknown as DiscoveryReview
+}
