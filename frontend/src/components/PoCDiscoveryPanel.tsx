@@ -77,10 +77,15 @@ export default function PoCDiscoveryPanel({ stopped }: Props ) {
                             {state.review.captured_at}
                         </time>
                     </p>
+                    <p>
+                        Search payload SHA-256:{' '}
+                        <code>{state.review.snapshot_sha256}</code>
+                    </p>
                     <details>
                         <summary>Discovery snapshot JSON</summary>
                         <p>
-                            SHA-256: <code>{state.review.snapshot_sha256}</code>
+                            The digest covers the exposure, sorted candidates, and search
+                            completeness. Captured time is excluded.
                         </p>
                         <pre>{JSON.stringify(state.review, null, 2)}</pre>
                     </details>
