@@ -52,35 +52,35 @@ class RedPoCDiscoveryAgent:
 
             by_repository[candidate.repository] = candidate
 
-            ordered = tuple(by_repository[name] for name in sorted(by_repository))
+        ordered = tuple(by_repository[name] for name in sorted(by_repository))
 
-            proposals = tuple(
-                PoCReviewProposal(
-                    proposal_id=sha256(
-                        (
-                            f"{exposure.asset_id}|{exposure.cve_id}|"
-                            f"{exposure.evidence_id}|{candidate.repository}"
-                        ).encode()
-                    ).hexdigest(),
-                    asset_id=exposure.asset_id,
-                    cve_id=exposure.cve_id,
-                    exposure_evidence_id=exposure.evidence_id,
-                    candidate=candidate,
-                )
-                for candidate in ordered
+        proposals = tuple(
+            PoCReviewProposal(
+                proposal_id=sha256(
+                    (
+                        f"{exposure.asset_id}|{exposure.cve_id}|"
+                        f"{exposure.evidence_id}|{candidate.repository}"
+                    ).encode()
+                ).hexdigest(),
+                asset_id=exposure.asset_id,
+                cve_id=exposure.cve_id,
+                exposure_evidence_id=exposure.evidence_id,
+                candidate=candidate,
             )
+            for candidate in ordered
+        )
 
-            snapshot_payload = {
-                "exposure": exposure.model_dump(mode="json"),
-                "candidates": [candidate.model_dump(mode="json") for candiate in ordered],
-                "search_complete": result.complete,
-            }
-            canonical = json.dumps(
-                snapshot_payload,
-                sort_keys=True,
-                separators=(",", ":"),
-            )
-            digest = sha256(canonical.encode("utf-8")).hexdigest()
+        snapshot_payload = {
+            "exposure": exposure.model_dump(mode="json"),
+            "candidates": [candidate.model_dump(mode="json") for candidate in ordered],
+            "search_complete": result.complete,
+        }
+        canonical = json.dumps(
+            snapshot_payload,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        digest = sha256(canonical.encode("utf-8")).hexdigest()
 
         return DiscoveryReview(
             exposure=exposure,
