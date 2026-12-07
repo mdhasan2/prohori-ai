@@ -95,6 +95,11 @@ class ErrorResponse(StrictModel):
     detail: str
 
 
+class SelectDiscoveredPoCRequest(StrictModel):
+    proposal_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    snapshot_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {
         "model": ErrorResponse,
@@ -384,6 +389,34 @@ def create_app(
 
         response.headers["Cache-Control"] = "no-store"
         return await discovery.discover_demo_php()
+
+    @app.post(
+        "/api/red/poc-candidates/run",
+        response_model=RunResponse,
+        status_code=201,
+        tags=["discovery"],
+        operation_id="createRunFromDiscoveredPoC",
+    )
+    async def create_run_from_discovery(
+        body: SelectDiscoveredPoCRequest,
+    ) -> RunResponse:
+        if (service.directory / "STOP").exists():
+            raise WorkflowConflictError("Emergency stop is active.")
+
+        try:
+            selection = await discovery.select_demo_php(
+                proposal_id=body.proposal_id,
+                snapshot_sha256=body.snapshot_sha256,
+            )
+        except ValueError as exc:
+            raise WorkflowConflictError(str(exc)) from exc
+
+        return RunResponse.model_validate(
+            service.create_run(
+                "cozybear_php",
+                discovery_selection=selection,
+            )
+        )
 
     return app
 

@@ -22,6 +22,7 @@ import PoCDiscoveryPanel from './components/PoCDiscoveryPanel'
 import OperatorShell from './components/OperatorShell'
 import PhpDemoPanel from './components/PhpDemoPanel'
 import PhpCozybearPanel from './components/PhpCozybearPanel'
+import { createRunFromDiscovery } from './api/client'
 
 
 const STORAGE_KEY = 'prohori:lastRunId'
@@ -193,7 +194,19 @@ export default function App() {
         <InventoryPanel />
       </div>
 
-      <PoCDiscoveryPanel stopped={stopped} />
+      <PoCDiscoveryPanel
+        stopped={stopped}
+        busy={busy || needsRefresh}
+        onSelect={(review, proposal) =>{
+          void perform(
+            () => createRunFromDiscovery({
+              proposal_id: proposal.proposal_id,
+              snapshot_sha256: review.snapshot_sha256,
+            }),
+            true,
+          )
+        }}
+      />
       <PhpDemoPanel />
       <PhpCozybearPanel />
       <section
@@ -272,7 +285,7 @@ export default function App() {
             <p>Status: {run.status}</p>
             <p>
               Target: {run.state.scenario_id === 'cozybear_php'
-                ? 'http://127.0.0.1:18083/index.php'
+                ? 'Isolated Cozybear vuln/fixed lab; inventory applicability unverified'
                 : run.state.scenario_id === 'bookworm_php'
                   ? 'http://127.0.0.1:18082/index.php'
                   : 'http://127.0.0.1:18080/'}

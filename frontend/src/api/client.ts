@@ -384,7 +384,7 @@ export async function getCozybearTargetStatus(): Promise<PhpCozybearTargetStatus
     }
     if (
         data.status === 'unavailable' &&
-            (data.reason === 'unreachable' ||
+            (data.reason === 'unavailable' ||
             data.reason === 'timeout' ||
             data.reason === 'invalid_response')
     ) {
@@ -454,4 +454,11 @@ export async function getPoCCandidates(): Promise<DiscoveryReview> {
     }
 
     return body as unknown as DiscoveryReview
+}
+
+export function createRunFromDiscovery(selection: {
+    proposal_id: string
+    snapshot_sha256: string
+}): Promise<RunResponse> {
+    return post('/red/poc-candidates/run', selection)
 }

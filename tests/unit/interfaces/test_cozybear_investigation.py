@@ -10,6 +10,7 @@ from prohori_ai.application.local_workflow_service import (
     LocalWorkflowService,
     WorkflowConflictError,
 )
+from prohori_ai.domain.lab_differential import LabDifferentialResult
 from prohori_ai.domain.php_demo import PhpCozybearTargetAvailable, PhpValidationResult
 
 
@@ -17,15 +18,22 @@ from prohori_ai.domain.php_demo import PhpCozybearTargetAvailable, PhpValidation
     ("validation_result", "expected_status"),
     [
         (
-            PhpValidationResult(
+            LabDifferentialResult(
                 status="success",
-                reason="proof_observed",
+                reason="lab_differential_confirmed",
                 proof="uid=33(www-data) gid=33(www-data)",
+                vulnerable_proof_observed=True,
+                fixed_proof_observed=False,
+                fixed_healthy=True,
+                output_sha256="a" * 64,
             ),
             "completed",
         ),
         (
-            PhpValidationResult(status="failed", reason="heap_leak_failed"),
+            LabDifferentialResult(
+                status="failed",
+                reason="lab_differential_inconclusive",
+            ),
             "inconclusive",
         ),
     ],
@@ -33,22 +41,22 @@ from prohori_ai.domain.php_demo import PhpCozybearTargetAvailable, PhpValidation
 def test_cozybear_requires_bounc_approvals(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    validation_result: PhpValidationResult,
+    validation_result: LabDifferentialResult,
     expected_status: str,
 ) -> None:
     calls: list[str] = []
 
-    def target() -> PhpCozybearTargetAvailable:
-        calls.append("target")
-        return PhpCozybearTargetAvailable()
+    def ready() -> bool:
+        calls.append("ready")
+        return True
 
-    def poc(*, stop_requested: Callable[[], bool]) -> PhpValidationResult:
+    def poc(*, stop_requested: Callable[[], bool]) -> LabDifferentialResult:
         assert not stop_requested()
         calls.append("poc")
         return validation_result
 
-    monkeypatch.setattr(local_workflow, "get_cozybear_target_status", target)
-    monkeypatch.setattr(local_workflow, "run_cozybear_validation", poc)
+    monkeypatch.setattr(local_workflow, "lab_ready", ready)
+    monkeypatch.setattr(local_workflow, "run_differential", poc)
 
     service = LocalWorkflowService(tmp_path)
     first = service.create_run("cozybear_php")
@@ -64,12 +72,14 @@ def test_cozybear_requires_bounc_approvals(
         True,
     )
     assert second["pending_approval"]["gate"] == "validation"
-    assert calls == ["target"]
-    assert second["state"]["proposal"]["target_url"] == ("http://127.0.0.1:18083/index.php")
+    assert calls == ["ready"]  # After investigation approval.
+    assert second["state"]["proposal"]["target_url"] == (
+        "lab://CVE-2026-109618/cozybear-differential"
+    )
 
     with pytest.raises(WorkflowConflictError):
         service.decide(run_id, "validation", "wrong-binding", True)
-    assert calls == ["target"]
+    assert calls == ["ready"]
 
     final = service.decide(
         run_id,
@@ -79,5 +89,5 @@ def test_cozybear_requires_bounc_approvals(
     )
 
     assert final["status"] == expected_status
-    assert calls == ["target", "poc"]
+    assert calls == ["ready", "poc"]
     assert ("finding" in final["state"]) == (expected_status == "completed")

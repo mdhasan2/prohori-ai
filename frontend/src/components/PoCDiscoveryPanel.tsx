@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { getPoCCandidates } from '../api/client'
-import type { DiscoveryReview } from '../api/types'
+import type { DiscoveryReview, PoCReviewProposal } from '../api/types'
 
 type PanelState =
     | { status: 'idle' }
@@ -10,9 +10,18 @@ type PanelState =
 
 interface Props {
     stopped: boolean
+    busy?: boolean
+    onSelect?: (
+        review: DiscoveryReview,
+        proposal: PoCReviewProposal,
+    ) => void
 }
 
-export default function PoCDiscoveryPanel({ stopped }: Props ) {
+export default function PoCDiscoveryPanel({
+    stopped,
+    busy = false,
+    onSelect,
+}: Props ) {
     const [state, setState] = useState<PanelState>({ status: 'idle' })
 
     async function search() {
@@ -104,6 +113,19 @@ export default function PoCDiscoveryPanel({ stopped }: Props ) {
                                         {proposal.candidate.repository}
                                     </a>
                                     {' · '}Review required
+                                    {proposal.asset_id === 'demo-php-app' &&
+                                     proposal.cve_id === 'CVE-2026-109618' &&
+                                     proposal.candidate.repository ===
+                                        'cozybear-dev/cve-2026-109618' &&
+                                     onSelect && (
+                                        <button
+                                            type="button"
+                                            disabled={stopped || busy}
+                                            onClick={() => onSelect(state.review, proposal)}
+                                        >
+                                            Propose local lab validation
+                                        </button>
+                                    )}
                                 </li>
                             ))}
                         </ul>

@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime
 from hashlib import sha256
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,6 +15,66 @@ from prohori_ai.interfaces.api import create_app
 from prohori_ai.mcp.pocs.server import create_poc_catalog_server
 
 CVE = "CVE-2026-109618"
+
+
+def registered_search(cve_id: str, page: int) -> dict[str, object]:
+    assert cve_id == CVE
+    assert page == 1
+    return {
+        "total_count": 1,
+        "incomplete_results": False,
+        "items": [{"full_name": "cozybear-dev/cve-2026-109618"}],
+    }
+
+
+def test_selected_poc_creates_only_pending_investigztion(
+    tmp_path: Path,
+) -> None:
+    client = TestClient(
+        create_app(
+            directory=tmp_path,
+            poc_catalog_server=create_poc_catalog_server(registered_search),
+        ),
+        base_url="http://127.0.0.1",
+        client=("127.0.0.1", 50000),
+    )
+
+    review = client.get("/api/red/poc-candidates").json()
+    response = client.post(
+        "/api/red/poc-candidates/run",
+        json={
+            "proposal_id": review["proposals"][0]["proposal_id"],
+            "snapshot_sha256": review["snapshot_sha256"],
+        },
+    )
+
+    assert response.status_code == 201
+    run = response.json()
+    assert run["pending_approval"]["gate"] == "investigation"
+    assert run["state"]["discovery_selection"]["repository"] == ("cozybear-dev/cve-2026-109618")
+    audit = client.get(f"/api/runs/{run['run_id']}/audit").json()
+    assert any(item["action"] == "discovery_selection" for item in audit)
+
+
+def test_changed_snapshot_is_rejected(tmp_path: Path) -> None:
+    client = TestClient(
+        create_app(
+            directory=tmp_path,
+            poc_catalog_server=create_poc_catalog_server(registered_search),
+        ),
+        base_url="http://127.0.0.1",
+        client=("127.0.0.1", 50000),
+    )
+    review = client.get("/api/red/poc-candidates").json()
+
+    response = client.post(
+        "/api/red/poc-candidates/run",
+        json={
+            "proposal_id": review["proposals"][0]["proposal_id"],
+            "snapshot_sha256": "0" * 64,
+        },
+    )
+    assert response.status_code == 409
 
 
 def fixture_search(cve_id: str, page: int) -> dict[str, object]:
