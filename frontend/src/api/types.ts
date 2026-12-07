@@ -16,6 +16,8 @@ export interface WorkflowState {
     finding?: Record<string, unknown>
     error?: string
     scenario_id?: 'path_traversal' | 'cozybear_php' | 'bookworm_php'
+    blue_assessment?: BluePhpAssessment
+    discovery_selection?: Record<string, string>
 }
 
 export interface RunResponse {
@@ -181,7 +183,7 @@ export type PhpCozybearTargetStatus =
     | { status: 'available' }
     | {
         status: 'unavailable'
-        reason: 'unreachable' | 'timeout' | 'invalid_response'
+        reason: 'unavailable' | 'timeout' | 'invalid_response'
     }
 
 export interface PoCCandidate {
@@ -212,4 +214,15 @@ export interface DiscoveryReview {
     search_complete: boolean
     captured_at: string
     snapshot_sha256: string
+}
+
+export interface BluePhpAssessment {
+    asset_id: string
+    cve_id: string
+    lab_status: 'confirmed' | 'inconclusive'
+    asset_status: 'unverified' | 'candidate' | 'version_mismatch'
+    inventory_evidence_id: string
+    profile_evidence_id: string | null
+    lab_output_sha256: string | null
+    summary: string
 }

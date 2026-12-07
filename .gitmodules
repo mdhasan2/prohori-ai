@@ -1,0 +1,3 @@
+[submodule "labs/CVE-2026-109618/cozybear-differential"]
+	path = labs/CVE-2026-109618/cozybear-differential
+	url = https://github.com/cozybear-dev/cve-2026-109618.git

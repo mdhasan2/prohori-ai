@@ -14,6 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
 
+from prohori_ai.agents.blue.php_applicability import BluePhpAgent
 from prohori_ai.agents.red.models import (
     BookwormValidationProposal,
     EvidenceKind,
@@ -25,6 +26,8 @@ from prohori_ai.agents.red.models import (
     ValidationProposal,
 )
 from prohori_ai.agents.red.proposals import propose_validation
+from prohori_ai.application.demo_exposures import demo_php_exposure
+from prohori_ai.application.inventory_service import InventoryService
 from prohori_ai.application.php_cozybear_service import (
     POC_REVISION as PHP_POC_REVISION,
 )
@@ -61,7 +64,16 @@ from prohori_ai.application.php_demo_service import (
     run_php_validation,
 )
 from prohori_ai.domain.finding import Finding, FindingStatus
+from prohori_ai.domain.lab_differential import LabDifferentialResult
 from prohori_ai.domain.php_demo import PhpValidationResult
+from prohori_ai.infrastructure.cozybear_differential import (
+    COMPOSE_SHA256,
+    LAB_REF,
+    lab_ready,
+    run_differential,
+)
+from prohori_ai.infrastructure.mcp_lab_executor import McpLabExecutor
+from prohori_ai.mcp.security_testing.server import create_security_testing_server
 from prohori_ai.policy.capabilities import CapabilityRegistry
 from prohori_ai.policy.engine import PolicyEngine
 from prohori_ai.policy.models import (
@@ -93,9 +105,13 @@ ScenarioId = Literal["path_traversal", "cozybear_php", "bookworm_php"]
 PHP_ASSET_ID = "demo-php-app"
 PHP_PATH = "/index.php"
 PHP_PORT = 18083
-PHP_COMMAND = "id>/out/p1"
+# PHP_COMMAND = "id>/out/p1"
+PHP_COMMAND = "docker compose up --build --abort-on-container-exit --exit-code-from attacker"
+# PHP_SCOPE_BINDING = (
+#     f"{PHP_ASSET_ID}|http|{HOST}|{PHP_PORT}|GET|{PHP_PATH}|validate:{PHP_POC_SHA256}"
+# )
 PHP_SCOPE_BINDING = (
-    f"{PHP_ASSET_ID}|http|{HOST}|{PHP_PORT}|GET|{PHP_PATH}|validate:{PHP_POC_SHA256}"
+    f"{PHP_ASSET_ID}|local-compose|{PHP_POC_REVISION}|{COMPOSE_SHA256}|{PHP_POC_SHA256}"
 )
 BOOKWORM_SCOPE_BINDING = (
     f"{PHP_ASSET_ID}|http|{HOST}|18082|GET|{PHP_PATH}|validate:{BOOKWORM_POC_SHA256}"
@@ -113,6 +129,8 @@ class State(TypedDict, total=False):
     finding: dict[str, Any]
     error: str
     scenario_id: ScenarioId
+    discovery_selection: dict[str, str]
+    blue_assessment: dict[str, Any]
 
 
 class HttpResult(TypedDict):
@@ -125,6 +143,23 @@ def proposal_binding(
 ) -> str:
     payload = json.dumps(proposal.model_dump(mode="json"), sort_keys=True)
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+LAB_RATIONALE = (
+    f"Run the pinned local vulnerable/fixed/attacker lab; "
+    f"compose sha256={COMPOSE_SHA256}. "
+    "The lab result does not directly test the inventory service."
+)
+
+
+def php_rationale(state: State) -> str:
+    selected = state.get("discovery_selection")
+    if selected is None:
+        return LAB_RATIONALE
+    return (
+        f"{LAB_RATIONALE} Selected proposal {selected['proposal_id']} "
+        f"in snapshot {selected['snapshot_sha256']}"
+    )
 
 
 class Runtime:
@@ -391,20 +426,24 @@ class Runtime:
         )
 
     def observe_php_target(self) -> None:
-        """Observe the fixed PHP page only after investigation approval."""
-        self._authorize_php("php_target_observation", PHP_SCOPE_BINDING, PHP_TARGET_URL)
-        status = get_cozybear_target_status()
+        """Inspect only the registered lab checkout after investigation approval."""
+        self._authorize_php(
+            "php_target_observation",
+            PHP_SCOPE_BINDING,
+            LAB_REF,
+        )
+        ready = lab_ready()
         self.audit(
             "execution_result",
             {
                 "capability": "php_target_observation",
-                "status": status.status,
+                "lab_ready": ready,
             },
         )
-        if status.status != "available":
-            raise ValueError(f"PHP target unavailable: {status.reason}")
+        if not ready:
+            raise ValueError(f"Pinned differenctial lab is unavailable")
 
-    def run_php_poc(self, binding: str) -> PhpValidationResult:
+    def run_php_poc(self, binding: str) -> LabDifferentialResult:
         """Invoke one fixed local PoC run after bound validation approval."""
         self._authorize_php(
             "cozybear_poc_validation",
@@ -412,7 +451,11 @@ class Runtime:
             PHP_TARGET_URL,
             binding,
         )
-        result = run_cozybear_validation(stop_requested=self.stopped)
+
+        server = create_security_testing_server(
+            execute_approved_lab=lambda: run_differential(stop_requested=self.stopped)
+        )
+        result = McpLabExecutor(server).run()
         self.audit(
             "execution_result",
             {
@@ -471,11 +514,14 @@ def build_graph(
         php = scenario in ("cozybear_php", "bookworm_php")
 
         if scenario == "cozybear_php" and kind == "investigation":
-            operation = f"GET {PHP_TARGET_URL}; inspect the fixed local PHP page"
+            operation = (
+                f"Inspect pinned local three-container lab {PHP_POC_REVISION}; "
+                f"compose sha256={COMPOSE_SHA256}"
+            )
         elif scenario == "cozybear_php":
             operation = (
-                f"Run Cozybear PoC {PHP_POC_REVISION} against {PHP_TARGET_URL}; "
-                f"command={PHP_COMMAND}; retries=5; sha256={PHP_POC_SHA256}"
+                f"Run the attacker against isolated vuln and fixed containers; "
+                f"revision={PHP_POC_REVISION}; compose sha256={COMPOSE_SHA256}"
             )
         elif scenario == "bookworm_php" and kind == "investigation":
             operation = f"GET {BOOKWORM_TARGET_URL}; inspect the fixed Bookworm PHP profile"
@@ -597,7 +643,6 @@ def build_graph(
         }
 
     def php_red(state: State) -> State:
-        del state
         runtime.observe_php_target()
 
         hypothesis = SecurityHypothesis(
@@ -614,8 +659,8 @@ def build_graph(
             asset_id=PHP_ASSET_ID,
             hypothesis_id=hypothesis.hypothesis_id,
             kind=EvidenceKind.PASSIVE_HTTP_METADATA,
-            source=PHP_TARGET_URL,
-            summary="The fixed local PHP page returned its expected response.",
+            source=LAB_REF,
+            summary="The pinned three-container lab checkout passed its source checks.",
             collected_at=datetime.now(UTC),
         )
         proposal = PhpValidationProposal(
@@ -624,13 +669,13 @@ def build_graph(
             hypothesis_id=hypothesis.hypothesis_id,
             validation_kind=ValidationKind.CHECK_PHP_UPLOAD_PROGRESS_RCE,
             requested_capability="cozybear_poc_validation",
-            rationale="Run the pinned PoC once against the fixed local PHP target.",
+            rationale=php_rationale(state),
             evidence_ids=(evidence.evidence_id,),
-            target_url=PHP_TARGET_URL,
+            target_url=LAB_REF,
             poc_revision=PHP_POC_REVISION,
             poc_sha256=PHP_POC_SHA256,
             command=PHP_COMMAND,
-            retries=5,
+            retries=1,
         )
         runtime.audit("proposal_created", proposal.model_dump(mode="json"))
         return {
@@ -653,11 +698,12 @@ def build_graph(
             or proposal.validation_kind is not ValidationKind.CHECK_PHP_UPLOAD_PROGRESS_RCE
             or proposal.hypothesis_id != hypothesis.hypothesis_id
             or proposal.evidence_ids != tuple(item.evidence_id for item in evidence)
-            or proposal.target_url != PHP_TARGET_URL
+            or proposal.target_url != LAB_REF
+            or proposal.rationale != php_rationale(state)
             or proposal.poc_revision != PHP_POC_REVISION
             or proposal.poc_sha256 != PHP_POC_SHA256
             or proposal.command != PHP_COMMAND
-            or proposal.retries != 5
+            or proposal.retries != 1
             or any(
                 item.asset_id != PHP_ASSET_ID or item.hypothesis_id != hypothesis.hypothesis_id
                 for item in evidence
@@ -665,20 +711,35 @@ def build_graph(
         ):
             raise ValueError("PHP proposal/evidence binding rejected")
 
-        result = runtime.run_php_poc(proposal_binding(proposal))
+        result: LabDifferentialResult = runtime.run_php_poc(proposal_binding(proposal))
+        asset = next(
+            item for item in InventoryService().list_assets() if item.asset_id == PHP_ASSET_ID
+        )
+        assessment = BluePhpAgent().assess(
+            asset=asset,
+            exposure=demo_php_exposure(),
+            result=result,
+            profile=None,  # No trusted PHP-profile adapter exists yet.
+        )
+        runtime.audit("blue_php_assessment", assessment.model_dump(mode="json"))
         active = EvidenceRecord(
             evidence_id=str(uuid4()),
             asset_id=PHP_ASSET_ID,
             hypothesis_id=hypothesis.hypothesis_id,
             kind=EvidenceKind.ACTIVE_VALIDATION,
-            source=PHP_TARGET_URL,
-            summary=f"Approved Cozybear run: {result.status} ({result.reason}).",
+            source=LAB_REF,
+            summary=(
+                f"{assessment.summary} "
+                f"Lab proof={result.proof or 'none'}; "
+                f"output sha256={result.output_sha256 or 'unavailable'}."
+            ),
             collected_at=datetime.now(UTC),
         )
         all_evidence = [*evidence, active]
         state_update: State = {
             "status": "completed" if result.status == "success" else "inconclusive",
             "evidence": [item.model_dump(mode="json") for item in all_evidence],
+            "blue_assessment": assessment.model_dump(mode="json"),
         }
 
         if result.status == "unavailable":
@@ -689,9 +750,9 @@ def build_graph(
         else:
             finding = Finding(
                 investigation_id=UUID(runtime.run_id),
-                title="CVE-2026-109618 reproduced in the local PHP lab",
-                description=("The approved pinned PoC produced the expected local command proof."),
-                status=FindingStatus.CONFIRMED,
+                title="CVE-2026-109618 reproduced in the isolated PHP lab",
+                description=assessment.summary,
+                status=FindingStatus.CANDIDATE,
                 evidence_ids=tuple(UUID(item.evidence_id) for item in all_evidence),
             )
             runtime.audit("finding_created", finding.model_dump(mode="json"))

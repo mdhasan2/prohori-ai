@@ -50,3 +50,18 @@ class DiscoveryReview(BaseModel):
     search_complete: bool
     captured_at: datetime
     snapshot_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class DiscoverySelection(BaseModel):
+    """Server-verified link between search and a registered local lab."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    asset_id: str
+    cve_id: str
+    exposure_evidence_id: str
+    proposal_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    snapshot_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    repository: str
+    lab_revision: str = Field(pattern=r"^[0-9a-f]{40}$")
+    compose_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")

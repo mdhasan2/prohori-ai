@@ -89,3 +89,28 @@ class RedPoCDiscoveryAgent:
             captured_at=self._clock(),
             snapshot_sha256=digest,
         )
+
+    @staticmethod
+    def select(
+        reveiw: DiscoveryReview,
+        *,
+        proposal_id: str,
+        snapshot_sha256: str,
+    ) -> PoCReviewProposal:
+        if reveiw.snapshot_sha256 != snapshot_sha256:
+            raise ValueError("Discovery snapshot changed; search again")
+
+        selected = next(
+            (proposal for proposal in reveiw.proposals if proposal.proposal_id == proposal_id),
+            None,
+        )
+        if selected is None:
+            raise ValueError("Proposal is absent from this discovery snapshot")
+        if selected.asset_id != reveiw.exposure.asset_id:
+            raise ValueError("Proposal asset does not match the exposure")
+        if selected.cve_id != reveiw.exposure.cve_id:
+            raise ValueError("Proposal CVE does not match the exposure")
+        if selected.exposure_evidence_id != reveiw.exposure.evidence_id:
+            raise ValueError("Proposal evidence does not match the exposure")
+
+        return selected

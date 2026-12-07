@@ -40,6 +40,15 @@ export default function InvestigationResult({
                 </ol>
             )}
 
+            {state.blue_assessment && (
+                <section aria-label="Lab and asset assessment">
+                    <h3>Lab and asset assessment</h3>
+                    <p>Lab: {state.blue_assessment.lab_status}</p>
+                    <p>Inventory asset: {state.blue_assessment.asset_status}</p>
+                    <p>{state.blue_assessment.summary}</p>
+                </section>
+            )}
+
             <h3>Finding</h3>
 
             {state.finding ? (

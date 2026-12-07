@@ -12,7 +12,8 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command, StateSnapshot
 
-from prohori_ai.application.local_workflow import Runtime, ScenarioId, build_graph
+from prohori_ai.application.local_workflow import Runtime, ScenarioId, State, build_graph
+from prohori_ai.domain.poc_discovery import DiscoverySelection
 
 Gate = Literal["investigation", "validation"]
 
@@ -155,7 +156,11 @@ class LocalWorkflowService:
             stopped=runtime.stopped(),
         )
 
-    def create_run(self, scenario_id: ScenarioId = "path_traversal") -> RunView:
+    def create_run(
+        self,
+        scenario_id: ScenarioId = "path_traversal",
+        discovery_selection: DiscoverySelection | None = None,
+    ) -> RunView:
         """Create a run and advance only to its first approval gate."""
         with _WORKFLOW_LOCK:
             run_id = str(uuid4())
@@ -167,7 +172,20 @@ class LocalWorkflowService:
                         "starting a new investigation."
                     )
 
-                graph.invoke({"status": "created", "scenario_id": scenario_id}, config)
+                intial_state: State = {
+                    "status": "created",
+                    "scenario_id": scenario_id,
+                }
+                if discovery_selection is not None:
+                    if scenario_id != "cozybear_php":
+                        raise WorkflowConflictError(
+                            "This discovery selection requires the Cozybear scenario."
+                        )
+                    selection_data = discovery_selection.model_dump(mode="json")
+                    intial_state["discovery_selection"] = selection_data
+                    runtime.audit("discovery_selection", selection_data)
+
+                graph.invoke(intial_state, config)
 
                 return self._view(
                     run_id,
