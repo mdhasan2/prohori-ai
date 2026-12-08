@@ -271,7 +271,7 @@ export default function OperatorShell({
 
                 <div
                     id="inventory-view"
-                    className="operator-panel-scrooll"
+                    className="operator-panel-scroll"
                     role="region"
                     aria-label={PANEL_LABELS.inventory}
                     hidden={activePanel !== 'inventory'}
