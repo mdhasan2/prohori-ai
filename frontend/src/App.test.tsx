@@ -3,7 +3,8 @@ import {
     fireEvent,
     render,
     screen,
-    waitFor
+    waitFor,
+    within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import App from "./App"
@@ -32,6 +33,13 @@ beforeEach(() => {
 afterEach(() => {
     vi.unstubAllGlobals()
 })
+
+function openPanel(name: 'Discover' | 'Investigate') {
+    const rail = screen.getByRole('navigation', {
+        name: 'Console navigation',
+    })
+    fireEvent.click(within(rail).getByRole('button', { name }))
+}
 
 describe('Security Control Center foundation', () => {
     it('provides an accessible page identity', async () => {
@@ -62,6 +70,8 @@ describe('Security Control Center foundation', () => {
             }),
         )
 
+        openPanel('Investigate')
+
         expect(
             screen.getByRole('button', { name: 'New investigation' }),
         ).toBeInTheDocument()
@@ -73,7 +83,7 @@ describe('Security Control Center foundation', () => {
                 JSON.stringify({ detail: 'Local operator access only.' }),
                 {
                     status: 403,
-                    headers: { 'Contetn-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json' },
                 },
             ),
         )
@@ -175,6 +185,8 @@ describe('Security Control Center foundation', () => {
             ),
         ).toBeInTheDocument()
 
+        openPanel('Investigate')
+
         const input = screen.getByRole('textbox', {
             name: 'Run ID',
         })
@@ -183,30 +195,16 @@ describe('Security Control Center foundation', () => {
             target: { value: 'draft-run-id' },
         })
 
-        const assets = screen.getByRole('link', {
-            name: 'Asset inventory',
-        })
-        const investigations = screen.getByRole('link', {
-            name: 'Investigations',
-        })
+        openPanel('Discover')
 
-        expect(assets).toHaveAttribute('href', '#inventory-section')
-        expect(investigations).toHaveAttribute(
-            'href',
-            '#investigation-controls',
+        expect(screen.getByRole('region', { name: 'Discover'})).toBeVisible()
+        expect(screen.queryByRole('textbox', { name: 'Run ID' })).not.toBeInTheDocument()
+
+        openPanel('Investigate')
+
+        expect(screen.getByRole('textbox', { name: 'Run ID' })).toHaveValue(
+            'draft-run-id',
         )
-
-        expect(
-            document.getElementById('inventory-section'),
-        ).toBeInTheDocument()
-        expect(
-            document.getElementById('investigation-controls'),
-        ).toBeInTheDocument()
-
-        fireEvent.click(assets)
-        fireEvent.click(investigations)
-
-        expect(input).toHaveValue('draft-run-id')
         expect(
             screen.getByRole('button', { name: 'Emergency stop' }),
         ).toBeVisible()
@@ -222,6 +220,8 @@ describe('Security Control Center foundation', () => {
                 'Operator identity: not configured.',
             ),
         ).toBeInTheDocument()
+
+        openPanel('Investigate')
 
         const input = screen.getByRole('textbox', {
             name: 'Run ID',

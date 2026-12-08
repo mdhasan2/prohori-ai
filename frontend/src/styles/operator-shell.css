@@ -12,7 +12,9 @@
 
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
-  min-height: 100dvh;
+  height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
   background: #edf4f5;
   color: #183235;
   color-scheme: light;
@@ -42,20 +44,82 @@
   gap: 12px;
 }
 
-.operator-rail a {
+.operator-shell .operator-rail nav button {
   display: grid;
   place-items: center;
   width: 44px;
-  min-height: 44px;
-  border: 1px solid transparent;
-  border-radius: 10px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
   color: inherit;
-  text-decoration: none;
+  border: 1px solid var(--shell-control);
+  border-radius: 10px;
 }
 
-.operator-rail a:hover,
-.operator-rail a:focus-visible {
+.operator-shell .operator-rail nav button:hover {
+  background: var(--surface)
+}
+
+.operator-shell .operator-rail nav button[aria-pressed='true'] {
+  background: var(--shell-primary);
+  color: var(--shell-primary-text);
+  border-color: var(--shell-primary);
+}
+
+.operator-tab-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  padding-top: 10px;
+  margin-bottom: 16px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.operator-workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: -1px;
+  padding: 4px 6px 4px 13px;
   background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px 9px 0 0;
+}
+
+.operator-workspace-tab[data-active='true'] {
+  background: var(--code);
+}
+
+.operator-shell .operator-workspace-tab .operator-tab-select {
+  min-height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+}
+
+.operator-shell .operator-workspace-tab .operator-tab-close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.operator-shell .operator-workspace-tab .operator-tab-close:hover {
+  background: var(--code);
   border-color: var(--border);
 }
 
@@ -64,12 +128,35 @@
   height: 24px;
 }
 
+.operator-rail .operator-investigate-icon {
+  color: var(--shell-alert);
+}
+
+.operator-rail button[aria-pressed='true'] .operator-investigate-icon {
+  color: #a01525;
+}
+
 .operator-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   width: 100%;
   min-width: 0;
   max-width: 1200px;
   margin: 0 auto;
   padding: 24px;
+}
+
+.operator-main > .operator-header,
+.operator-main > .operator-tab-strip {
+  flex-shrink: 0;
+}
+
+.operator-panel-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .operator-header h1 {
@@ -147,10 +234,43 @@
   gap: 12px;
 }
 
-.operator-theme-toggle {
-  min-height: 44px;
-  max-width: 100%;
+.operator-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.operator-shell .operator-header-actions .operator-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   margin: 0;
+  padding: 0;
+  border: 1px solid var(--shell-control);
+  border-radius: 9px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.operator-shell .operator-header-actions .operator-icon-button:hover {
+  background: var(--code)
+}
+
+.operator-header-actions .operator-icon-button svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.operator-shell .operator-header-actions .operator-emergency-stop {
+  color: var(--shell-alert);
+  border-color: currentColor;
 }
 
 .operator-preference-note {

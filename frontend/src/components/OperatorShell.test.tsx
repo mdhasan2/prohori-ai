@@ -26,6 +26,7 @@ function renderShell() {
                 accessMode="local_only"
                 identityMode="unconfigured"
                 healthError=""
+                investigations={null}
             >
                 <p>Existing console content</p>
             </OperatorShell>
