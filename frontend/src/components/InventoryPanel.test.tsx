@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import App from '../App'
 import type { SecurityAsset } from "../api/types"
@@ -170,11 +170,18 @@ describe('InventoryPanel', ()=> {
         })
 
         render(<App />)
+        fireEvent.click(screen.getByRole('button', { name: 'Discover' }))
         loadInventory()
 
         expect(
             await screen.findByRole('heading', { name: asset.name }),
         ).toBeInTheDocument()
+
+        fireEvent.click(
+            within(screen.getByRole('navigation', { name: 'Console navigation' }))
+                .getByRole('button', { name: 'Investigate' }),
+        )
+
         expect(
             screen.getByRole('button', { name: 'New investigation' }),
         ).toBeInTheDocument()

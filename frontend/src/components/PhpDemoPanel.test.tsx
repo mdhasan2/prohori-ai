@@ -159,6 +159,8 @@ describe('PhpDemoPanel', () => {
 
         await screen.findByText('Operator identity: not configured.')
 
+        fireEvent.click(screen.getByRole('button', { name: 'Investigate' }))
+
         const input = screen.getByRole('textbox', { name: 'Run ID' })
         fireEvent.change(input, { target: { value: 'draft-run-id' } })
 
