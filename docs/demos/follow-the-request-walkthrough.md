@@ -371,9 +371,7 @@ runtime.run_php_poc(proposal_binding(proposal))
 The runtime creates the **Security Testing MCP" server:
 ```python
 server = create_security_testing_server(
-    execute_approved_lab=lambda: run_differential(
-        stop_requested=runtime.stopped
-    )
+    execute_approved_lab=lambda: run_differential(stop_requested=runtime.stopped)
 )
 ```
 
