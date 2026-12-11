@@ -74,6 +74,11 @@ from prohori_ai.infrastructure.cozybear_differential import (
 )
 from prohori_ai.infrastructure.mcp_lab_executor import McpLabExecutor
 from prohori_ai.mcp.security_testing.server import create_security_testing_server
+from prohori_ai.orchestration.routes import (
+    route_after_red,
+    route_after_scope_gate,
+    route_after_validate_gate,
+)
 from prohori_ai.orchestration.state import ScenarioId
 from prohori_ai.orchestration.state import WorkflowState as State
 from prohori_ai.policy.capabilities import CapabilityRegistry
@@ -1021,19 +1026,14 @@ def build_graph(
         lambda s: "validation_gate" if s["status"] == "proposed" else END,
     )
 
+    graph.add_edge(START, "scope_gate")
+    graph.add_conditional_edges("scope_gate", route_after_scope_gate)
+    graph.add_conditional_edges("red", route_after_red)
+    graph.add_conditional_edges("php_red", route_after_red)
+    graph.add_conditional_edges("bookworm_red", route_after_red)
     graph.add_conditional_edges(
         "validation_gate",
-        lambda s: (
-            (
-                "php_validate"
-                if s.get("scenario_id") == "cozybear_php"
-                else "bookworm_validate"
-                if s.get("scenario_id") == "bookworm_php"
-                else "validate"
-            )
-            if s["status"] == "approved"
-            else END
-        ),
+        route_after_validate_gate,
     )
     graph.add_edge("validate", END)
     graph.add_edge("php_validate", END)
