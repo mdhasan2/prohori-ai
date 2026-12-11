@@ -12,8 +12,10 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command, StateSnapshot
 
-from prohori_ai.application.local_workflow import Runtime, ScenarioId, State, build_graph
+from prohori_ai.application.local_workflow import Runtime, build_graph
 from prohori_ai.domain.poc_discovery import DiscoverySelection
+from prohori_ai.orchestration.state import ScenarioId
+from prohori_ai.orchestration.state import WorkflowState as State
 
 Gate = Literal["investigation", "validation"]
 
