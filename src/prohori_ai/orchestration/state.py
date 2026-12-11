@@ -1,8 +1,24 @@
-from typing import TypedDict
+from typing import Any, Literal, TypedDict
+
+ScenarioId = Literal["path_traversal", "cozybear_php", "bookworm_php"]
+
+
+class WorkflowState(TypedDict, total=False):
+    """Checkpointable state used by the active local workflow."""
+
+    status: str
+    hypothesis: dict[str, Any]
+    proposal: dict[str, Any]
+    evidence: list[dict[str, Any]]
+    finding: dict[str, Any]
+    error: str
+    scenario_id: ScenarioId
+    discovery_selection: dict[str, str]
+    blue_assessment: dict[str, Any]
 
 
 class SupervisorState(TypedDict):
-    """Checkpointable state shared between supervisor nordes."""
+    """Checkpointable state shared between supervisor nodes."""
 
     investigation_id: str
     asset_id: str

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic, time
-from typing import Any, Literal, TypedDict
+from typing import Any, TypedDict
 from uuid import UUID, uuid4
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -74,6 +74,13 @@ from prohori_ai.infrastructure.cozybear_differential import (
 )
 from prohori_ai.infrastructure.mcp_lab_executor import McpLabExecutor
 from prohori_ai.mcp.security_testing.server import create_security_testing_server
+from prohori_ai.orchestration.routes import (
+    route_after_red,
+    route_after_scope_gate,
+    route_after_validate_gate,
+)
+from prohori_ai.orchestration.state import ScenarioId
+from prohori_ai.orchestration.state import WorkflowState as State
 from prohori_ai.policy.capabilities import CapabilityRegistry
 from prohori_ai.policy.engine import PolicyEngine
 from prohori_ai.policy.models import (
@@ -100,8 +107,6 @@ PROOF_MARKER = "PROHORI_PATH_TRAVERSAL_PROOF"
 
 SCOPE_BINDING = f"{ASSET_ID}|http|{HOST}|{PORT}|GET|{PUBLIC_PATH}|validate:{TRAVERSAL_PATH}"
 
-ScenarioId = Literal["path_traversal", "cozybear_php", "bookworm_php"]
-
 PHP_ASSET_ID = "demo-php-app"
 PHP_PATH = "/index.php"
 PHP_PORT = 18083
@@ -119,18 +124,6 @@ BOOKWORM_SCOPE_BINDING = (
 
 MAX_ATTEMPTS = 2
 ACTION_LIMIT = 4
-
-
-class State(TypedDict, total=False):
-    status: str
-    hypothesis: dict[str, Any]
-    proposal: dict[str, Any]
-    evidence: list[dict[str, Any]]
-    finding: dict[str, Any]
-    error: str
-    scenario_id: ScenarioId
-    discovery_selection: dict[str, str]
-    blue_assessment: dict[str, Any]
 
 
 class HttpResult(TypedDict):
@@ -1033,19 +1026,14 @@ def build_graph(
         lambda s: "validation_gate" if s["status"] == "proposed" else END,
     )
 
+    graph.add_edge(START, "scope_gate")
+    graph.add_conditional_edges("scope_gate", route_after_scope_gate)
+    graph.add_conditional_edges("red", route_after_red)
+    graph.add_conditional_edges("php_red", route_after_red)
+    graph.add_conditional_edges("bookworm_red", route_after_red)
     graph.add_conditional_edges(
         "validation_gate",
-        lambda s: (
-            (
-                "php_validate"
-                if s.get("scenario_id") == "cozybear_php"
-                else "bookworm_validate"
-                if s.get("scenario_id") == "bookworm_php"
-                else "validate"
-            )
-            if s["status"] == "approved"
-            else END
-        ),
+        route_after_validate_gate,
     )
     graph.add_edge("validate", END)
     graph.add_edge("php_validate", END)
