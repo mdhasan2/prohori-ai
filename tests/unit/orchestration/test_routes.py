@@ -1,6 +1,11 @@
+from pathlib import Path
+from uuid import uuid4
+
 import pytest
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END
 
+from prohori_ai.application.local_workflow import Runtime, build_graph
 from prohori_ai.orchestration.routes import (
     route_after_red,
     route_after_scope_gate,
@@ -82,3 +87,21 @@ def test_validation_gate_stopes_when_not_approved() -> None:
     }
 
     assert route_after_validate_gate(state) == END
+
+
+def test_active_graph_uses_only_named_routes(tmp_path: Path) -> None:
+    runtime = Runtime(tmp_path, str(uuid4()))
+
+    try:
+        with SqliteSaver.from_conn_string(str(tmp_path / "graph.sqlite")) as saver:
+            graph = build_graph(runtime, saver)
+
+        assert {source: set(branches) for source, branches in graph.builder.branches.items()} == {
+            "scope_gate": {"route_after_scope_gate"},
+            "red": {"route_after_red"},
+            "php_red": {"route_after_red"},
+            "bookworm_red": {"route_after_red"},
+            "validation_gate": {"route_after_validate_gate"},
+        }
+    finally:
+        runtime.close()

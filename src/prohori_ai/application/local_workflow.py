@@ -995,37 +995,9 @@ def build_graph(
     graph.add_node("validate", validate_node)
     graph.add_node("php_red", php_red_node)
     graph.add_node("php_validate", php_validate_node)
+
     graph.add_node("bookworm_red", bookworm_red_node)
     graph.add_node("bookworm_validate", bookworm_validate_node)
-    graph.add_edge(START, "scope_gate")
-    graph.add_conditional_edges(
-        "scope_gate",
-        lambda s: (
-            (
-                "php_red"
-                if s.get("scenario_id") == "cozybear_php"
-                else "bookworm_red"
-                if s.get("scenario_id") == "bookworm_php"
-                else "red"
-            )
-            if s["status"] == "approved"
-            else END
-        ),
-    )
-    graph.add_conditional_edges(
-        "red",
-        lambda s: "validation_gate" if s["status"] == "proposed" else END,
-    )
-    graph.add_conditional_edges(
-        "php_red",
-        lambda s: "validation_gate" if s["status"] == "proposed" else END,
-    )
-
-    graph.add_conditional_edges(
-        "bookworm_red",
-        lambda s: "validation_gate" if s["status"] == "proposed" else END,
-    )
-
     graph.add_edge(START, "scope_gate")
     graph.add_conditional_edges("scope_gate", route_after_scope_gate)
     graph.add_conditional_edges("red", route_after_red)
@@ -1038,4 +1010,5 @@ def build_graph(
     graph.add_edge("validate", END)
     graph.add_edge("php_validate", END)
     graph.add_edge("bookworm_validate", END)
+
     return graph.compile(checkpointer=saver)
