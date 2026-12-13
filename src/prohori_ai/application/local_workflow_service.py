@@ -9,11 +9,15 @@ from typing import Any, Literal, TypedDict
 from uuid import UUID, uuid4
 
 from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command, StateSnapshot
 
 from prohori_ai.application.local_workflow import Runtime, build_graph
 from prohori_ai.domain.poc_discovery import DiscoverySelection
+from prohori_ai.orchestration.checkpoints import (
+    API_CHECKPOINT_FILE,
+    checkpoint_config,
+    open_checkpointer,
+)
 from prohori_ai.orchestration.state import ScenarioId
 from prohori_ai.orchestration.state import WorkflowState as State
 
@@ -79,11 +83,12 @@ class LocalWorkflowService:
         runtime = Runtime(self.directory, normalized)
 
         try:
-            checkpoint_path = self.directory / "checkpoint.sqlite"
-
-            with SqliteSaver.from_conn_string(str(checkpoint_path)) as saver:
+            with open_checkpointer(
+                self.directory,
+                API_CHECKPOINT_FILE,
+            ) as saver:
                 graph = build_graph(runtime, saver)
-                config: RunnableConfig = {"configurable": {"thread_id": normalized}}
+                config = checkpoint_config(normalized)
                 yield runtime, graph, config
         finally:
             runtime.close()
