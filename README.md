@@ -178,11 +178,11 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## Implementation grid
 
-Each column is one project phase; rows summarize core capability, UI, sandbox, and independent observability. 🟡 means partial/local-only work, not a completed phase. [Detailed checklist (November 2 baseline)](docs/implementation-details.md#detailed-implementation-status).
+Each column is one project phase; rows summarize core capability, UI, sandbox, and independent observability. 🟡 means partial/local-only work, not a completed phase. The active graph now centralizes workflow state, named routing, API/CLI checkpoint setup, and bound approval interrupts. The Supervisor phase remains 🟡 because bounded retries, timeouts, failure handling, and complete resumption still need consolidation and verification. [Detailed checklist (November 2 baseline)](docs/implementation-details.md#detailed-implementation-status).
 
 | [**Foundation**](docs/implementation-details.md#foundation) | [**Domain**](docs/implementation-details.md#domain) | [**Policy**](docs/implementation-details.md#policy) | [**Lab**](docs/implementation-details.md#lab) | [**MCP**](docs/implementation-details.md#mcp) | [**Workflow**](docs/implementation-details.md#workflow) | [**Supervisor**](docs/implementation-details.md#supervisor) | [**Red Agent**](docs/implementation-details.md#red-agent) | [**Azure**](docs/implementation-details.md#azure) | [**Identity**](docs/implementation-details.md#identity) | [**Prod MCP**](docs/implementation-details.md#prod-mcp) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 🟢 Tooling | 🟡 Models | 🟡 Policy | 🟡 Lab | 🟡 MCP | 🟡 Local flow | 🟡 Graph | 🟡 Red Agent | ⚪ Azure | ⚪ Identity | ⚪ Prod MCP |
+| 🟢 Tooling | 🟡 Models | 🟡 Policy | 🟡 Lab | 🟡 MCP | 🟡 Local flow | 🟡 State/routes/checkpoints/interrupts | 🟡 Red Agent | ⚪ Azure | ⚪ Identity | ⚪ Prod MCP |
 | 🟡 UI local | 🟡 UI assets | 🟡 UI gates | 🟡 UI lab | ⚪ UI tools | 🟡 UI runs | 🟡 UI status | 🟡 UI results | ⚪ UI deploy | ⚪ UI login | ⚪ UI MCP |
 | ⚪ Exec port | ⚪ Contracts | ⚪ Rules | ⚪ MXC lab | ⚪ Broker | ⚪ Runs | ⚪ Workers | ⚪ Agents | ⚪ Full stack | ⚪ Identity | ⚪ MCP bounds |
 | ⚪ Telemetry | ⚪ Events | ⚪ Decisions | ⚪ Host events | ⚪ MCP traces | ⚪ Actions | ⚪ Routes | ⚪ Agent traces | ⚪ Collector | ⚪ Log access | ⚪ Trace E2E |
