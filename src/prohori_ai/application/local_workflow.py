@@ -12,7 +12,6 @@ from uuid import UUID, uuid4
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import Command, interrupt
 
 from prohori_ai.agents.blue.php_applicability import BluePhpAgent
 from prohori_ai.agents.red.models import (
@@ -74,6 +73,10 @@ from prohori_ai.infrastructure.cozybear_differential import (
 )
 from prohori_ai.infrastructure.mcp_lab_executor import McpLabExecutor
 from prohori_ai.mcp.security_testing.server import create_security_testing_server
+from prohori_ai.orchestration.approvals import (
+    ApprovalGate,
+    request_approval,
+)
 from prohori_ai.orchestration.routes import (
     route_after_red,
     route_after_scope_gate,
@@ -502,7 +505,11 @@ class Runtime:
 def build_graph(
     runtime: Runtime, saver: SqliteSaver
 ) -> CompiledStateGraph[State, None, State, State]:
-    def gate(state: State, kind: str, binding: str) -> State:
+    def gate(
+        state: State,
+        kind: ApprovalGate,
+        binding: str,
+    ) -> State:
         scenario = state.get("scenario_id", "path_traversal")
         php = scenario in ("cozybear_php", "bookworm_php")
 
@@ -538,19 +545,14 @@ def build_graph(
                 "inside the diposable lab"
             )
 
-        interrupt(
-            {
-                "gate": kind,
-                "binding": binding,
-                "asset_id": PHP_ASSET_ID if php else ASSET_ID,
-                "operation": operation,
-                "proposal": state.get("proposal"),
-            }
+        return request_approval(
+            runtime=runtime,
+            state=state,
+            gate=kind,
+            binding=binding,
+            asset_id=PHP_ASSET_ID if php else ASSET_ID,
+            operation=operation,
         )
-
-        # Resume payload is not authorization: consult the operator-owned record.
-        allowed = runtime.approved(kind, binding) and not runtime.stopped()
-        return {"status": "approved" if allowed else "cancelled"}
 
     def scope_gate(state: State) -> State:
         scenario = state.get("scenario_id", "path_traversal")
