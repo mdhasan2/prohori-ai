@@ -5,19 +5,25 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
-from typing import Any, Literal, TypedDict
+from typing import Any, TypedDict
 from uuid import UUID, uuid4
 
 from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command, StateSnapshot
 
 from prohori_ai.application.local_workflow import Runtime, build_graph
 from prohori_ai.domain.poc_discovery import DiscoverySelection
+from prohori_ai.orchestration.approvals import (
+    ApprovalGate,
+    ApprovalRequest,
+)
+from prohori_ai.orchestration.checkpoints import (
+    API_CHECKPOINT_FILE,
+    checkpoint_config,
+    open_checkpointer,
+)
 from prohori_ai.orchestration.state import ScenarioId
 from prohori_ai.orchestration.state import WorkflowState as State
-
-Gate = Literal["investigation", "validation"]
 
 # Shared across service instances in this Python process.
 # Run the local API with one worker.
@@ -32,18 +38,10 @@ class WorkflowConflictError(Exception):
     """The requested operation conflicts with the saved workflow state."""
 
 
-class PendingApproval(TypedDict):
-    gate: Gate
-    binding: str
-    asset_id: str
-    operation: str
-    proposal: dict[str, Any] | None
-
-
 class RunView(TypedDict):
     run_id: str
     status: str
-    pending_approval: PendingApproval | None
+    pending_approval: ApprovalRequest | None
     state: dict[str, Any]
     stopped: bool
 
@@ -79,17 +77,20 @@ class LocalWorkflowService:
         runtime = Runtime(self.directory, normalized)
 
         try:
-            checkpoint_path = self.directory / "checkpoint.sqlite"
-
-            with SqliteSaver.from_conn_string(str(checkpoint_path)) as saver:
+            with open_checkpointer(
+                self.directory,
+                API_CHECKPOINT_FILE,
+            ) as saver:
                 graph = build_graph(runtime, saver)
-                config: RunnableConfig = {"configurable": {"thread_id": normalized}}
+                config = checkpoint_config(normalized)
                 yield runtime, graph, config
         finally:
             runtime.close()
 
     @staticmethod
-    def _pending(snapshot: StateSnapshot) -> PendingApproval | None:
+    def _pending(
+        snapshot: StateSnapshot,
+    ) -> ApprovalRequest | None:
         interrupts = snapshot.interrupts
 
         if not interrupts:
@@ -121,7 +122,7 @@ class LocalWorkflowService:
         ):
             raise WorkflowConflictError("Invalid saved approval fields.")
 
-        return PendingApproval(
+        return ApprovalRequest(
             gate=gate,
             binding=binding,
             asset_id=asset_id,
@@ -208,7 +209,7 @@ class LocalWorkflowService:
     def decide(
         self,
         run_id: str,
-        expected_gate: Gate,
+        expected_gate: ApprovalGate,
         expected_binding: str,
         approved: bool,
     ) -> RunView:

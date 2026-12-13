@@ -5,8 +5,6 @@ import json
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
 from prohori_ai.application.local_workflow import (
@@ -16,6 +14,11 @@ from prohori_ai.application.local_workflow import (
     TRAVERSAL_PATH,
     Runtime,
     build_graph,
+)
+from prohori_ai.orchestration.checkpoints import (
+    CLI_CHECKPOINT_FILE,
+    checkpoint_config,
+    open_checkpointer,
 )
 
 
@@ -33,9 +36,12 @@ def main() -> None:
     print(f"Controlled validation: {TRAVERSAL_PATH}")
 
     try:
-        with SqliteSaver.from_conn_string(str(directory / "checkpoints.sqlite")) as saver:
+        with open_checkpointer(
+            directory,
+            CLI_CHECKPOINT_FILE,
+        ) as saver:
             graph = build_graph(runtime, saver)
-            config: RunnableConfig = {"configurable": {"thread_id": run_id}}
+            config = checkpoint_config(run_id)
             if args.resume:
                 snapshot = graph.get_state(config)
                 if not snapshot.values:
