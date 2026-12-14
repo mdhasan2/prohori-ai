@@ -54,7 +54,7 @@ This observability work supports the existing AI/Agentic Security, Cloud/Platfor
 
 ## Detailed implementation status
 
-This checklist reflects a repository audit through November 2, 2026 (latest reviewed code commit `d62cb42`). The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Partial CLI evidence is not proof that the reusable domain, API, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
+This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`) and was refreshed for the active Supervisor core through December 14, 2026 (`989c36a`). Other phase sections may lag current implementation. The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Local workflow evidence is not proof that reusable domain, sandbox, identity, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
 
 ### Foundation
 
@@ -312,7 +312,7 @@ The fixed-loopback operator CLI implements a *partial* workflow with two indepen
 
 ### Supervisor
 
-The CLI includes a separate checkpointed LangGraph with approval interrupts, bounded retries, and resume logic. The reusable `orchestration/graph.py` supervisor still only wires observation and discovery; its remaining nodes and crash-recovery tests are incomplete.
+The active local Supervisor core now uses one checkpointed LangGraph application service for API and CLI, with centralized state, named routing, bound approval interrupts, finite retries, fixed timeouts, structured failures, and checkpoint resumption. This completes the eight Phase 7 core items for the local workflow. The preliminary `orchestration/graph.py` scaffold, production worker isolation, Supervisor UI, and independent route tracing remain outside that completed core.
 
 
 <details>
@@ -320,14 +320,14 @@ The CLI includes a separate checkpointed LangGraph with approval interrupts, bou
 
 **Core**
 
-- 🟡 Graph
-- 🟡 Routes
-- 🟡 Saves
-- 🟡 Pause
-- 🟡 Retries
-- 🟡 Timeouts
-- 🟡 Failures
-- 🟡 Resume
+- 🟢 Graph
+- 🟢 Routes
+- 🟢 Saves
+- 🟢 Pause
+- 🟢 Retries
+- 🟢 Timeouts
+- 🟢 Failures
+- 🟢 Resume
 
 **UI**
 

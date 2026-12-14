@@ -156,10 +156,10 @@ These tests mock HTTP; they do not prove an end-to-end live run or containment. 
 3. **Extend the inventory responsibly:** keep synthetic/unverified provenance, add asset selection and relationships, and implement bounded discovery only behind explicit scope and authorization. Inventory is not permission to execute.
 4. **Secure operator decisions:** implement authenticated caller identity and RBAC, bind approvals to independently verified humans, and test forged/replayed local-client decisions before any non-loopback access.
 5. **Harden execution and isolation:** address interprocess coordination, approval/checkpoint atomicity, idempotency, crash recovery, filesystem races, Docker's `internal: false` network, and cancellation/stop semantics.
-6. **Integrate supervisor, Red Agent and MCP:** route execution through trusted capability, scope, approval and budget enforcement; add denial, injection and evidence-provenance tests.
+6. **Integrate Red Agent and MCP through the Supervisor:** replace scenario-specific agent logic with the reusable Red Agent while retaining trusted capability, scope, approval, retry, timeout, failure and resumption controls; add denial, injection and evidence-provenance tests.
 7. **Add frontend CI and review dependencies:** run `npm ci`, lint, typecheck, Vitest and build on PRs; investigate the separate failed Dependabot update without weakening backend gates.
 
-[Detailed checklist (last audited November 2; may lag current implementation)](docs/implementation-details.md#detailed-implementation-status) · [Sandbox/observability/UI roadmap](docs/implementation-details.md).
+[Detailed checklist (Supervisor refreshed December 14; other phases may lag)](docs/implementation-details.md#detailed-implementation-status) · [Sandbox/observability/UI roadmap](docs/implementation-details.md).
 
 ## Responsible-use notice
 
@@ -178,11 +178,11 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## Implementation grid
 
-Each column is one project phase; rows summarize core capability, UI, sandbox, and independent observability. 🟡 means partial/local-only work, not a completed phase. The active graph now centralizes workflow state, named routing, API/CLI checkpoint setup, and bound approval interrupts. The Supervisor phase remains 🟡 because bounded retries, timeouts, failure handling, and complete resumption still need consolidation and verification. [Detailed checklist (November 2 baseline)](docs/implementation-details.md#detailed-implementation-status).
+Each column is one project phase; rows summarize core capability, UI, sandbox, and independent observability. The active local Supervisor core now centralizes workflow state, named routing, API/CLI checkpoints, bound approval interrupts, finite retries, fixed timeouts, structured failures, and checkpoint resumption. Its core cell is complete; Supervisor UI, sandbox-worker isolation, and independent observability remain unfinished. [Detailed checklist (Supervisor refreshed December 14)](docs/implementation-details.md#detailed-implementation-status).
 
 | [**Foundation**](docs/implementation-details.md#foundation) | [**Domain**](docs/implementation-details.md#domain) | [**Policy**](docs/implementation-details.md#policy) | [**Lab**](docs/implementation-details.md#lab) | [**MCP**](docs/implementation-details.md#mcp) | [**Workflow**](docs/implementation-details.md#workflow) | [**Supervisor**](docs/implementation-details.md#supervisor) | [**Red Agent**](docs/implementation-details.md#red-agent) | [**Azure**](docs/implementation-details.md#azure) | [**Identity**](docs/implementation-details.md#identity) | [**Prod MCP**](docs/implementation-details.md#prod-mcp) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 🟢 Tooling | 🟡 Models | 🟡 Policy | 🟡 Lab | 🟡 MCP | 🟡 Local flow | 🟡 State/routes/checkpoints/interrupts | 🟡 Red Agent | ⚪ Azure | ⚪ Identity | ⚪ Prod MCP |
+| 🟢 Tooling | 🟡 Models | 🟡 Policy | 🟡 Lab | 🟡 MCP | 🟡 Local flow | 🟢 Supervisor core | 🟡 Red Agent | ⚪ Azure | ⚪ Identity | ⚪ Prod MCP |
 | 🟡 UI local | 🟡 UI assets | 🟡 UI gates | 🟡 UI lab | ⚪ UI tools | 🟡 UI runs | 🟡 UI status | 🟡 UI results | ⚪ UI deploy | ⚪ UI login | ⚪ UI MCP |
 | ⚪ Exec port | ⚪ Contracts | ⚪ Rules | ⚪ MXC lab | ⚪ Broker | ⚪ Runs | ⚪ Workers | ⚪ Agents | ⚪ Full stack | ⚪ Identity | ⚪ MCP bounds |
 | ⚪ Telemetry | ⚪ Events | ⚪ Decisions | ⚪ Host events | ⚪ MCP traces | ⚪ Actions | ⚪ Routes | ⚪ Agent traces | ⚪ Collector | ⚪ Log access | ⚪ Trace E2E |
