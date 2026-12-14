@@ -19,6 +19,7 @@ from prohori_ai.orchestration.approvals import (
 )
 from prohori_ai.orchestration.checkpoints import (
     API_CHECKPOINT_FILE,
+    CheckpointFile,
     checkpoint_config,
     open_checkpointer,
 )
@@ -59,14 +60,19 @@ def normalize_run_id(run_id: str) -> str:
 
 
 class LocalWorkflowService:
-    """Single-operator adapter around the existing CLI graph.
+    """Single-operator application service around the active workflow.
 
     CLI and API processes must not mutate the same run concurrently.
     The process lock does not coordinate separate operating-system processes.
     """
 
-    def __init__(self, directory: Path | None = None) -> None:
+    def __init__(
+        self,
+        directory: Path | None = None,
+        checkpoint_file: CheckpointFile = API_CHECKPOINT_FILE,
+    ) -> None:
         self.directory = directory or Path(".prohori-cli")
+        self.checkpoint_file = checkpoint_file
 
     @contextmanager
     def _session(
@@ -79,7 +85,7 @@ class LocalWorkflowService:
         try:
             with open_checkpointer(
                 self.directory,
-                API_CHECKPOINT_FILE,
+                self.checkpoint_file,
             ) as saver:
                 graph = build_graph(runtime, saver)
                 config = checkpoint_config(normalized)
