@@ -298,3 +298,41 @@ def test_runtime_rejects_unapproved_path(
     # Reject before any network activity.
     assert Connection.calls == 0
     assert Connection.paths == []
+
+
+def test_runtime_retries_are_bounded(
+    runtime: Runtime,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runtime.record_approval(
+        "investigation",
+        SCOPE_BINDING,
+        True,
+    )
+
+    def unavailable_response(
+        self: Connection,
+    ) -> Response:
+        del self
+        raise OSError("temporary local lab failure")
+
+    monkeypatch.setattr(
+        Connection,
+        "getresponse",
+        unavailable_response,
+    )
+
+    with pytest.raises(
+        OSError,
+        match="temporary local lab failure",
+    ):
+        runtime.get_path(
+            "http_get",
+            PUBLIC_PATH,
+        )
+
+    assert Connection.calls == 2
+    assert Connection.paths == [
+        PUBLIC_PATH,
+        PUBLIC_PATH,
+    ]

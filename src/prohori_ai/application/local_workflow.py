@@ -77,6 +77,15 @@ from prohori_ai.orchestration.approvals import (
     ApprovalGate,
     request_approval,
 )
+from prohori_ai.orchestration.execution import (
+    HTTP_RETRY_POLICY,
+    HTTP_TIMEOUT_POLICY,
+)
+from prohori_ai.orchestration.failures import (
+    classify_failure,
+    failed_state,
+    mark_failed,
+)
 from prohori_ai.orchestration.routes import (
     route_after_red,
     route_after_scope_gate,
@@ -125,7 +134,6 @@ BOOKWORM_SCOPE_BINDING = (
     f"{PHP_ASSET_ID}|http|{HOST}|18082|GET|{PHP_PATH}|validate:{BOOKWORM_POC_SHA256}"
 )
 
-MAX_ATTEMPTS = 2
 ACTION_LIMIT = 4
 
 
@@ -257,12 +265,11 @@ class Runtime:
         if path != expected_path:
             raise PermissionError("Path is not allowlisted for capability")
 
-        deadline = monotonic() + 8
+        deadline = HTTP_TIMEOUT_POLICY.deadline(
+            now=monotonic(),
+        )
 
-        for attempt in range(
-            1,
-            MAX_ATTEMPTS + 1,
-        ):
+        for attempt in HTTP_RETRY_POLICY.attempts():
             if self.stopped():
                 raise PermissionError("Emergency stop is active")
 
@@ -310,7 +317,10 @@ class Runtime:
             if not decision.allowed:
                 raise PermissionError(decision.code.value)
 
-            if monotonic() >= deadline:
+            if HTTP_TIMEOUT_POLICY.expired(
+                deadline,
+                now=monotonic(),
+            ):
                 raise TimeoutError("Tool deadline exceeded")
 
             self.audit(
@@ -325,7 +335,7 @@ class Runtime:
             connection = http.client.HTTPConnection(
                 HOST,
                 PORT,
-                timeout=3,
+                timeout=HTTP_TIMEOUT_POLICY.request_timeout_seconds,
             )
 
             try:
@@ -374,7 +384,7 @@ class Runtime:
                     },
                 )
 
-                if attempt == MAX_ATTEMPTS:
+                if HTTP_RETRY_POLICY.exhausted(attempt):
                     raise
 
             finally:
@@ -738,8 +748,11 @@ def build_graph(
         }
 
         if result.status == "unavailable":
-            state_update["status"] = "failed"
-            state_update["error"] = result.reason
+            mark_failed(
+                state_update,
+                code="tool_unavailable",
+                message=result.reason,
+            )
         elif result.status == "failed":
             state_update["error"] = f"PoC produced no proof: {result.reason}"
         else:
@@ -842,8 +855,12 @@ def build_graph(
         }
 
         if result.status == "unavailable":
-            state_update["status"] = "failed"
-            state_update["error"] = result.reason
+            mark_failed(
+                state_update,
+                code="tool_unavailable",
+                message=result.reason,
+            )
+
         elif result.status == "failed":
             state_update["error"] = f"PoC produced no proof: {result.reason}"
         else:
@@ -968,9 +985,26 @@ def build_graph(
     def guarded(node: Callable[[State], State], state: State) -> State:
         try:
             return node(state)
-        except (OSError, http.client.HTTPException, ValueError) as exc:
-            runtime.audit("workflow_failed", {"type": type(exc).__name__, "message": str(exc)})
-            return {"status": "failed", "error": str(exc)}
+        except (
+            OSError,
+            http.client.HTTPException,
+            ValueError,
+        ) as exc:
+            code = classify_failure(exc)
+
+            runtime.audit(
+                "workflow_failed",
+                {
+                    "code": code,
+                    "type": type(exc).__name__,
+                    "message": str(exc),
+                },
+            )
+
+            return failed_state(
+                code=code,
+                message=str(exc),
+            )
 
     def red_node(state: State) -> State:
         return guarded(red, state)

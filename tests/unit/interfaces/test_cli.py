@@ -37,3 +37,5 @@ def test_cli_main_starts_workflow(
     assert "Controlled validation:" in output
     assert '"gate": "investigation"' in output
     assert '"status": "cancelled"' in output
+
+    assert (tmp_path / ".prohori-cli" / "checkpoints.sqlite").is_file()

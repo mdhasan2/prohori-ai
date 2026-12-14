@@ -2,6 +2,14 @@ from typing import Any, Literal, TypedDict
 
 ScenarioId = Literal["path_traversal", "cozybear_php", "bookworm_php"]
 
+FailureCode = Literal[
+    "timeout",
+    "http_error",
+    "io_error",
+    "invalid_state",
+    "tool_unavailable",
+]
+
 
 class WorkflowState(TypedDict, total=False):
     """Checkpointable state used by the active local workflow."""
@@ -12,6 +20,7 @@ class WorkflowState(TypedDict, total=False):
     evidence: list[dict[str, Any]]
     finding: dict[str, Any]
     error: str
+    failure_code: FailureCode
     scenario_id: ScenarioId
     discovery_selection: dict[str, str]
     blue_assessment: dict[str, Any]
