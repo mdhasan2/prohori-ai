@@ -77,6 +77,7 @@ from prohori_ai.orchestration.approvals import (
     ApprovalGate,
     request_approval,
 )
+from prohori_ai.orchestration.execution import HTTP_RETRY_POLICY
 from prohori_ai.orchestration.routes import (
     route_after_red,
     route_after_scope_gate,
@@ -125,7 +126,6 @@ BOOKWORM_SCOPE_BINDING = (
     f"{PHP_ASSET_ID}|http|{HOST}|18082|GET|{PHP_PATH}|validate:{BOOKWORM_POC_SHA256}"
 )
 
-MAX_ATTEMPTS = 2
 ACTION_LIMIT = 4
 
 
@@ -259,10 +259,7 @@ class Runtime:
 
         deadline = monotonic() + 8
 
-        for attempt in range(
-            1,
-            MAX_ATTEMPTS + 1,
-        ):
+        for attempt in HTTP_RETRY_POLICY.attempts():
             if self.stopped():
                 raise PermissionError("Emergency stop is active")
 
@@ -374,7 +371,7 @@ class Runtime:
                     },
                 )
 
-                if attempt == MAX_ATTEMPTS:
+                if HTTP_RETRY_POLICY.exhausted(attempt):
                     raise
 
             finally:
