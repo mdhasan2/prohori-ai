@@ -77,7 +77,10 @@ from prohori_ai.orchestration.approvals import (
     ApprovalGate,
     request_approval,
 )
-from prohori_ai.orchestration.execution import HTTP_RETRY_POLICY
+from prohori_ai.orchestration.execution import (
+    HTTP_RETRY_POLICY,
+    HTTP_TIMEOUT_POLICY,
+)
 from prohori_ai.orchestration.routes import (
     route_after_red,
     route_after_scope_gate,
@@ -257,7 +260,9 @@ class Runtime:
         if path != expected_path:
             raise PermissionError("Path is not allowlisted for capability")
 
-        deadline = monotonic() + 8
+        deadline = HTTP_TIMEOUT_POLICY.deadline(
+            now=monotonic(),
+        )
 
         for attempt in HTTP_RETRY_POLICY.attempts():
             if self.stopped():
@@ -307,7 +312,10 @@ class Runtime:
             if not decision.allowed:
                 raise PermissionError(decision.code.value)
 
-            if monotonic() >= deadline:
+            if HTTP_TIMEOUT_POLICY.expired(
+                deadline,
+                now=monotonic(),
+            ):
                 raise TimeoutError("Tool deadline exceeded")
 
             self.audit(
@@ -322,7 +330,7 @@ class Runtime:
             connection = http.client.HTTPConnection(
                 HOST,
                 PORT,
-                timeout=3,
+                timeout=HTTP_TIMEOUT_POLICY.request_timeout_seconds,
             )
 
             try:
