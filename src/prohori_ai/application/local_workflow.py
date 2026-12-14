@@ -81,6 +81,11 @@ from prohori_ai.orchestration.execution import (
     HTTP_RETRY_POLICY,
     HTTP_TIMEOUT_POLICY,
 )
+from prohori_ai.orchestration.failures import (
+    classify_failure,
+    failed_state,
+    mark_failed,
+)
 from prohori_ai.orchestration.routes import (
     route_after_red,
     route_after_scope_gate,
@@ -743,8 +748,11 @@ def build_graph(
         }
 
         if result.status == "unavailable":
-            state_update["status"] = "failed"
-            state_update["error"] = result.reason
+            mark_failed(
+                state_update,
+                code="tool_unavailable",
+                message=result.reason,
+            )
         elif result.status == "failed":
             state_update["error"] = f"PoC produced no proof: {result.reason}"
         else:
@@ -847,8 +855,12 @@ def build_graph(
         }
 
         if result.status == "unavailable":
-            state_update["status"] = "failed"
-            state_update["error"] = result.reason
+            mark_failed(
+                state_update,
+                code="tool_unavailable",
+                message=result.reason,
+            )
+
         elif result.status == "failed":
             state_update["error"] = f"PoC produced no proof: {result.reason}"
         else:
@@ -973,9 +985,26 @@ def build_graph(
     def guarded(node: Callable[[State], State], state: State) -> State:
         try:
             return node(state)
-        except (OSError, http.client.HTTPException, ValueError) as exc:
-            runtime.audit("workflow_failed", {"type": type(exc).__name__, "message": str(exc)})
-            return {"status": "failed", "error": str(exc)}
+        except (
+            OSError,
+            http.client.HTTPException,
+            ValueError,
+        ) as exc:
+            code = classify_failure(exc)
+
+            runtime.audit(
+                "workflow_failed",
+                {
+                    "code": code,
+                    "type": type(exc).__name__,
+                    "message": str(exc),
+                },
+            )
+
+            return failed_state(
+                code=code,
+                message=str(exc),
+            )
 
     def red_node(state: State) -> State:
         return guarded(red, state)
