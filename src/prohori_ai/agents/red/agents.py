@@ -7,6 +7,7 @@ from prohori_ai.agents.red.models import (
     SecurityHypothesis,
     ValidationProposal,
 )
+from prohori_ai.agents.red.observation import observe_assets
 from prohori_ai.agents.red.ports import (
     AssetObservationPort,
     HypothesisGenerator,
@@ -34,7 +35,9 @@ class RedAgent:
     async def observe(
         self,
     ) -> tuple[ObservedAsset, ...]:
-        return await self._asset_observer.observe_assets()
+        return await observe_assets(
+            self._asset_observer,
+        )
 
     async def hypothesize(
         self,

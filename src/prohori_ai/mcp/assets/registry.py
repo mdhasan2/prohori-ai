@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Literal
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,6 +15,11 @@ class Asset:
     base_url: str
     environment: str
     allowed_checks: tuple[str, ...]
+    asset_kind: Literal[
+        "web_service",
+        "api",
+        "container",
+    ] = "api"
 
 
 @dataclass(frozen=True, slots=True)

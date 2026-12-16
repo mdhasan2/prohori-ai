@@ -12,6 +12,8 @@ class AssetKind(StrEnum):
 
 
 class ObservedAsset(BaseModel):
+    """An asset returned by the trusted Asset Context boundary."""
+
     model_config = ConfigDict(frozen=True)
 
     asset_id: str
@@ -20,6 +22,10 @@ class ObservedAsset(BaseModel):
     port: int = Field(ge=1, le=65535)
     scheme: str
     observed_at: datetime
+
+    # These checks come from trusted asset configuration. They identify
+    # hypotheses the Red Agent may form; they do not authorize execution.
+    allowed_checks: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
