@@ -54,7 +54,7 @@ This observability work supports the existing AI/Agentic Security, Cloud/Platfor
 
 ## Detailed implementation status
 
-This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`) and was refreshed for the active Supervisor core through December 14, 2026 (`989c36a`). Other phase sections may lag current implementation. The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Local workflow evidence is not proof that reusable domain, sandbox, identity, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
+This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`), was refreshed for the active Supervisor core through December 14, 2026 (`989c36a`), and was refreshed for the reusable Red Agent core through Phase 8.4 on December 16, 2026 (`80cba4b`). Other phase sections may lag current implementation. The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Local workflow evidence is not proof that reusable domain, sandbox, identity, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
 
 ### Foundation
 
@@ -356,7 +356,7 @@ The active local Supervisor core now uses one checkpointed LangGraph application
 
 ### Red Agent
 
-Models, observation/evidence ports, proposal construction, and a thin `RedAgent` class now exist. The fixed-target CLI constructs its own hypothesis and proposal rather than calling that class. Red Agent authorization, full workflow tests, and findings integration remain unfinished.
+The reusable `RedAgent` now validates trusted asset observations, generates deterministic hypotheses, rejects mismatched, active, duplicate, unhashed, or unprovenanced passive evidence, and creates deterministic evidence-bound validation proposals. The active local graph still contains scenario-specific Red logic. Scope enforcement, approval integration, structured findings, full workflow integration, sandboxing, and independent tracing remain unfinished.
 
 
 <details>
@@ -364,10 +364,10 @@ Models, observation/evidence ports, proposal construction, and a thin `RedAgent`
 
 **Core**
 
-- 🟡 Observe
-- 🟡 Theory
-- 🟡 Evidence
-- 🟡 Propose
+- 🟢 Observe
+- 🟢 Theory
+- 🟢 Evidence
+- 🟢 Propose
 - ⚪ Scope
 - ⚪ Approval
 - ⚪ Findings
