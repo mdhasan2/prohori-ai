@@ -611,6 +611,10 @@ def build_graph(
                 "evidence collection."
             ),
             collected_at=datetime.now(UTC),
+            collector="local_http_runtime",
+            content_sha256=hashlib.sha256(
+                response["body"].encode("utf-8"),
+            ).hexdigest(),
         )
 
         proposal = propose_validation(

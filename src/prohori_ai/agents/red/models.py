@@ -74,6 +74,15 @@ class EvidenceRecord(BaseModel):
     summary: str
     collected_at: datetime
 
+    # Existing scenario-specific evidence remains compatible. The reusable
+    # passive-evidence boundary requires these fields before proposing.
+    collector: str = Field(
+        default="unspecified",
+        min_length=1,
+        max_length=120,
+    )
+    content_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
 
 class ValidationKind(StrEnum):
     CHECK_RESPONSE_HEADER = "check_response_header"
@@ -90,9 +99,13 @@ class ValidationProposal(BaseModel):
     validation_kind: ValidationKind
 
     requested_capability: str
-    rationale: str = Field(min_length=1, max_length=500)
+    rationale: str = Field(
+        min_length=1,
+        max_length=500,
+    )
 
     evidence_ids: tuple[str, ...]
+    evidence_digests: tuple[str, ...] = ()
 
 
 class PhpValidationProposal(ValidationProposal):

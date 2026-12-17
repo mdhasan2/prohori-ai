@@ -1,52 +1,52 @@
 from datetime import UTC, datetime
+from hashlib import sha256
 from unittest.mock import AsyncMock
 
 import pytest
 
-from prohori_ai.agents.red.evidence import collect_passive_evidence
+from prohori_ai.agents.red.evidence import (
+    collect_passive_evidence,
+)
 from prohori_ai.agents.red.models import (
-    AssetKind,
     EvidenceKind,
     EvidenceRecord,
     HypothesisKind,
-    ObservedAsset,
     SecurityHypothesis,
 )
 from prohori_ai.agents.red.ports import PassiveEvidencePort
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
+
+def digest(value: str) -> str:
+    return sha256(
+        value.encode("utf-8"),
+    ).hexdigest()
+
+
+# @pytest.fixture
+# def observed_asset() -> ObservedAsset:
+#     """Return an asset already exposed by trusted Asset Context."""
+#     return ObservedAsset(
+#         asset_id="lab-api",
+#         kind=AssetKind.API,
+#         hostname="lab-api.internal",
+#         port=8000,
+#         scheme="http",
+#         observed_at=datetime(
+#             2026,
+#             10,
+#             23,
+#             12,
+#             0,
+#             tzinfo=UTC,
+#         ),
+#     )
 
 
 @pytest.fixture
-def observed_asset() -> ObservedAsset:
-    """Return an asset already exposed by trusted Asset Context."""
-    return ObservedAsset(
-        asset_id="lab-api",
-        kind=AssetKind.API,
-        hostname="lab-api.internal",
-        port=8000,
-        scheme="http",
-        observed_at=datetime(
-            2026,
-            10,
-            23,
-            12,
-            0,
-            tzinfo=UTC,
-        ),
-    )
-
-
-@pytest.fixture
-def header_hypothesis(
-    observed_asset: ObservedAsset,
-) -> SecurityHypothesis:
-    """Return a hypothesis concerning a missing security header."""
+def header_hypothesis() -> SecurityHypothesis:
     return SecurityHypothesis(
         hypothesis_id="hyp-header-001",
-        asset_id=observed_asset.asset_id,
+        asset_id="lab-api",
         kind=HypothesisKind.MISSING_SECURITY_HEADER,
         rationale=("The observed API may be missing recommend HTTP security headers."),
     )
@@ -54,87 +54,179 @@ def header_hypothesis(
 
 @pytest.fixture
 def header_evidence(
-    observed_asset: ObservedAsset,
     header_hypothesis: SecurityHypothesis,
 ) -> EvidenceRecord:
-    """Return passive evidence associated with the header hypothesis."""
+    summary = "HTTP response metadata does not include Content-Security-Policy."
+
     return EvidenceRecord(
         evidence_id="evidence-header-001",
-        asset_id=observed_asset.asset_id,
+        asset_id=header_hypothesis.asset_id,
         hypothesis_id=header_hypothesis.hypothesis_id,
         kind=EvidenceKind.PASSIVE_HTTP_METADATA,
         source="http_headers",
-        summary=("HTTP response metadata does not include Content-Security-Policy."),
+        summary=summary,
         collected_at=datetime(
             2026,
-            10,
-            23,
+            12,
+            15,
             12,
             10,
             tzinfo=UTC,
         ),
+        collector="bounded_header_reader",
+        content_sha256=digest(summary),
     )
 
 
 @pytest.fixture
 def second_header_evidence(
-    observed_asset: ObservedAsset,
-    header_evidence: SecurityHypothesis,
+    header_hypothesis: SecurityHypothesis,
 ) -> EvidenceRecord:
-    """Return another passive evidence record for the same hypothesis."""
+    summary = "HTTP response metadata includes X-Content-Type-Options."
+
     return EvidenceRecord(
         evidence_id="evidence-header-002",
-        asset_id=observed_asset.asset_id,
-        hypothesis_id=header_evidence.hypothesis_id,
+        asset_id=header_hypothesis.asset_id,
+        hypothesis_id=header_hypothesis.hypothesis_id,
         kind=EvidenceKind.PASSIVE_HTTP_METADATA,
         source="http_headers",
-        summary=("HTTP response metadata includes X-Content-Type-Options."),
+        summary=summary,
         collected_at=datetime(
             2026,
-            10,
-            23,
+            12,
+            15,
             12,
             11,
             tzinfo=UTC,
         ),
+        collector="bounded_header_reader",
+        content_sha256=digest(summary),
     )
 
 
-@pytest.fixture
-def passive_evidence_port(
-    header_evidence: EvidenceRecord,
-    second_header_evidence: EvidenceRecord,
+def evidence_port(
+    *records: EvidenceRecord,
 ) -> AsyncMock:
-    """Return a mocked passive evidence provider."""
-    port = AsyncMock(spec=PassiveEvidencePort)
-
-    port.collect.return_value = (
-        header_evidence,
-        second_header_evidence,
+    port = AsyncMock(
+        spec=PassiveEvidencePort,
     )
+    port.collect.return_value = records
 
     return port
 
 
-# ---------------------------------------------------------------------------
-# Evidence binding
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.asyncio
-async def test_evidence_is_bound_to_hypothesis(
-    passive_evidence_port: AsyncMock,
-    observed_asset: ObservedAsset,
+async def test_evidence_is_bound_and_ordered(
     header_hypothesis: SecurityHypothesis,
+    header_evidence: EvidenceRecord,
+    second_header_evidence: EvidenceRecord,
 ) -> None:
-    """Every returned evidence item must belong to the requested hypothesis."""
+
+    port = evidence_port(
+        second_header_evidence,
+        header_evidence,
+    )
 
     evidence = await collect_passive_evidence(
-        passive_evidence_port,
-        asset_id=observed_asset.asset_id,
+        port,
+        asset_id=header_hypothesis.asset_id,
         hypothesis=header_hypothesis,
     )
 
-    assert evidence
+    assert tuple(item.evidence_id for item in evidence) == (
+        "evidence-header-001",
+        "evidence-header-002",
+    )
 
-    assert all(item.hypothesis_id == header_hypothesis.hypothesis_id for item in evidence)
+
+@pytest.mark.asyncio
+async def test_evidence_rejects_different_asset(
+    header_hypothesis: SecurityHypothesis,
+    header_evidence: EvidenceRecord,
+) -> None:
+    mismatched = header_evidence.model_copy(
+        update={
+            "asset_id": "other-api",
+        }
+    )
+
+    port = evidence_port(mismatched)
+
+    with pytest.raises(
+        ValueError,
+        match="different asset",
+    ):
+        await collect_passive_evidence(
+            port,
+            asset_id=header_hypothesis.asset_id,
+            hypothesis=header_hypothesis,
+        )
+
+
+@pytest.mark.asyncio
+async def test_evidence_rejects_active_results(
+    header_hypothesis: SecurityHypothesis,
+    header_evidence: EvidenceRecord,
+) -> None:
+    active = header_evidence.model_copy(
+        update={
+            "kind": EvidenceKind.ACTIVE_VALIDATION,
+        }
+    )
+
+    port = evidence_port(active)
+
+    with pytest.raises(
+        ValueError,
+        match="active result",
+    ):
+        await collect_passive_evidence(
+            port,
+            asset_id=header_hypothesis.asset_id,
+            hypothesis=header_hypothesis,
+        )
+
+
+@pytest.mark.asyncio
+async def test_evidence_rejects_missing_digest(
+    header_hypothesis: SecurityHypothesis,
+    header_evidence: EvidenceRecord,
+) -> None:
+    missing_digest = header_evidence.model_copy(
+        update={
+            "content_sha256": None,
+        }
+    )
+
+    port = evidence_port(missing_digest)
+
+    with pytest.raises(
+        ValueError,
+        match="digest is missing",
+    ):
+        await collect_passive_evidence(
+            port,
+            asset_id=header_hypothesis.asset_id,
+            hypothesis=header_hypothesis,
+        )
+
+
+@pytest.mark.asyncio
+async def test_evidence_rejects_duplicate_ids(
+    header_hypothesis: SecurityHypothesis,
+    header_evidence: EvidenceRecord,
+) -> None:
+    port = evidence_port(
+        header_evidence,
+        header_evidence,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="duplicate identifiers",
+    ):
+        await collect_passive_evidence(
+            port,
+            asset_id=header_hypothesis.asset_id,
+            hypothesis=header_hypothesis,
+        )
