@@ -1,6 +1,7 @@
 # class RedAgent
 from hashlib import sha256
 
+from prohori_ai.agents.red.evidence import collect_passive_evidence
 from prohori_ai.agents.red.models import (
     EvidenceRecord,
     ObservedAsset,
@@ -49,7 +50,8 @@ class RedAgent:
         self,
         hypothesis: SecurityHypothesis,
     ) -> tuple[EvidenceRecord, ...]:
-        return await self._passive_evidence.collect(
+        return await collect_passive_evidence(
+            self._passive_evidence,
             asset_id=hypothesis.asset_id,
             hypothesis=hypothesis,
         )
