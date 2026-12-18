@@ -42,6 +42,18 @@ DEFAULT_CAPABILITIES = CapabilityRegistry(
             requires_target=True,
         ),
         ToolCapability(
+            name="active_validation",
+            capability_class=CapabilityClass.ACTIVE,
+            requires_target=True,
+            budget_cost=1,
+        ),
+        ToolCapability(
+            name="php_upload_progress_validation",
+            capability_class=CapabilityClass.ACTIVE,
+            requires_target=True,
+            budget_cost=1,
+        ),
+        ToolCapability(
             name="nmap_scan",
             capability_class=CapabilityClass.ACTIVE,
             requires_target=True,
