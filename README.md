@@ -26,7 +26,7 @@ The project is intended for authorized security testing, controlled laboratories
 ```text
 .
 ├── src/prohori_ai/
-│   ├── agents/red/       # Red observation, hypotheses, evidence, proposals (partial)
+│   ├── agents/red/       # Red observation through approval enforcement (partial)
 │   ├── application/      # Local workflow, operator and inventory services
 │   ├── config/           # Validated settings
 │   ├── domain/           # Investigations, assets, evidence, findings, approvals
@@ -159,7 +159,7 @@ These tests mock HTTP; they do not prove an end-to-end live run or containment. 
 6. **Integrate Red Agent and MCP through the Supervisor:** replace scenario-specific agent logic with the reusable Red Agent while retaining trusted capability, scope, approval, retry, timeout, failure and resumption controls; add denial, injection and evidence-provenance tests.
 7. **Add frontend CI and review dependencies:** run `npm ci`, lint, typecheck, Vitest and build on PRs; investigate the separate failed Dependabot update without weakening backend gates.
 
-[Detailed checklist (Red Agent refreshed through Phase 8.4)](docs/implementation-details.md#detailed-implementation-status) · [Sandbox/observability/UI roadmap](docs/implementation-details.md).
+[Detailed checklist (Red Agent refreshed through Phase 8.6)](docs/implementation-details.md#detailed-implementation-status) · [Sandbox/observability/UI roadmap](docs/implementation-details.md).
 
 ## Responsible-use notice
 
@@ -178,11 +178,11 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## Implementation grid
 
-Each column is one project phase; rows summarize core capability, UI, sandbox, and independent observability. The active local Supervisor core is complete. The reusable Red Agent core now provides trusted asset observation, deterministic hypotheses, fail-closed passive-evidence binding, and deterministic validation proposals. Scope checks, approval enforcement, structured findings, and active-graph integration remain incomplete. [Detailed checklist (Red Agent refreshed through Phase 8.4)](docs/implementation-details.md#detailed-implementation-status).
+Each column is one project phase; rows summarize core capability, UI, sandbox, and independent observability. The active local Supervisor core is complete. The reusable Red Agent core now provides trusted asset observation, deterministic hypotheses, fail-closed passive-evidence binding, deterministic validation proposals, trusted scope binding, and Supervisor-enforced validation approval. Structured findings and active-graph integration remain incomplete. [Detailed checklist (Red Agent refreshed through Phase 8.6)](docs/implementation-details.md#detailed-implementation-status).
 
 | [**Foundation**](docs/implementation-details.md#foundation) | [**Domain**](docs/implementation-details.md#domain) | [**Policy**](docs/implementation-details.md#policy) | [**Lab**](docs/implementation-details.md#lab) | [**MCP**](docs/implementation-details.md#mcp) | [**Workflow**](docs/implementation-details.md#workflow) | [**Supervisor**](docs/implementation-details.md#supervisor) | [**Red Agent**](docs/implementation-details.md#red-agent) | [**Azure**](docs/implementation-details.md#azure) | [**Identity**](docs/implementation-details.md#identity) | [**Prod MCP**](docs/implementation-details.md#prod-mcp) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 🟢 Tooling | 🟡 Models | 🟡 Policy | 🟡 Lab | 🟡 MCP | 🟡 Local flow | 🟢 Supervisor core | 🟡 Red core 8.1–8.4 | ⚪ Azure | ⚪ Identity | ⚪ Prod MCP |
+| 🟢 Tooling | 🟡 Models | 🟡 Policy | 🟡 Lab | 🟡 MCP | 🟡 Local flow | 🟢 Supervisor core | 🟡 Red core 8.1–8.6 | ⚪ Azure | ⚪ Identity | ⚪ Prod MCP |
 | 🟡 UI local | 🟡 UI assets | 🟡 UI gates | 🟡 UI lab | ⚪ UI tools | 🟡 UI runs | 🟡 UI status | 🟡 UI results | ⚪ UI deploy | ⚪ UI login | ⚪ UI MCP |
 | ⚪ Exec port | ⚪ Contracts | ⚪ Rules | ⚪ MXC lab | ⚪ Broker | ⚪ Runs | ⚪ Workers | ⚪ Agents | ⚪ Full stack | ⚪ Identity | ⚪ MCP bounds |
 | ⚪ Telemetry | ⚪ Events | ⚪ Decisions | ⚪ Host events | ⚪ MCP traces | ⚪ Actions | ⚪ Routes | ⚪ Agent traces | ⚪ Collector | ⚪ Log access | ⚪ Trace E2E |
