@@ -2,11 +2,16 @@
 from hashlib import sha256
 
 from prohori_ai.agents.red.evidence import collect_passive_evidence
+from prohori_ai.agents.red.findings import (
+    build_structured_finding,
+)
 from prohori_ai.agents.red.models import (
     EvidenceRecord,
     ObservedAsset,
     SecurityHypothesis,
+    StructuredFinding,
     ValidationProposal,
+    ValidationResult,
 )
 from prohori_ai.agents.red.observation import observe_assets
 from prohori_ai.agents.red.ports import (
@@ -64,6 +69,25 @@ class RedAgent:
         return propose_validation(
             hypothesis,
             evidence,
+        )
+
+    def interpret_result(
+        self,
+        *,
+        hypothesis: SecurityHypothesis,
+        proposal: ValidationProposal,
+        passive_evidence: tuple[EvidenceRecord, ...],
+        expected_binding: str,
+        result: ValidationResult,
+    ) -> StructuredFinding:
+        """Interpret a result without granting execution authority."""
+
+        return build_structured_finding(
+            hypothesis=hypothesis,
+            proposal=proposal,
+            passive_evidence=passive_evidence,
+            expected_binding=expected_binding,
+            result=result,
         )
 
     async def discover_pocs(

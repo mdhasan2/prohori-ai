@@ -12,13 +12,19 @@ FailureCode = Literal[
 
 
 class WorkflowState(TypedDict, total=False):
-    """Checkpointable state used by the active local workflow."""
+    """Checkpointable state used by the controlled workflow."""
 
     status: str
+    asset_id: str
+    asset: dict[str, Any]
+
     hypothesis: dict[str, Any]
     proposal: dict[str, Any]
     evidence: list[dict[str, Any]]
+
+    validation_result: dict[str, Any]
     finding: dict[str, Any]
+
     error: str
     failure_code: FailureCode
     scenario_id: ScenarioId
