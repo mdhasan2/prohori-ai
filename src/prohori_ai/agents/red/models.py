@@ -125,3 +125,60 @@ class BookwormValidationProposal(PhpValidationProposal):
     timeout_seconds: Literal[20] = 20
     auto_offsets: Literal[False] = False
     offsets_file: Literal[""] = ""
+
+
+class RedFindingStatus(StrEnum):
+    CONFIRMED = "confirmed"
+    NOT_CONFIRMED = "not_confirmed"
+
+
+class FindingSeverity(StrEnum):
+    INFORMATIONAL = "informational"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+class ValidationResult(BaseModel):
+    """Result returned by a bounded validation executor."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+    )
+
+    proposal_id: str
+    asset_id: str
+    hypothesis_id: str
+    binding: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    confirmed: bool
+    summary: str = Field(min_length=1, max_length=4_000)
+    evidence: EvidenceRecord
+    completed_at: datetime
+
+
+class StructuredFinding(BaseModel):
+    """Finding bound to proposal, approval scope, and validation evidence."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+    )
+
+    finding_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    asset_id: str
+    hypothesis_id: str
+    proposal_id: str
+    validation_kind: ValidationKind
+
+    status: RedFindingStatus
+    severity: FindingSeverity
+    title: str = Field(min_length=1, max_length=300)
+    summary: str = Field(min_length=1, max_length=4_000)
+
+    approval_binding: str = Field(pattern=r"^[0-9a-f]{64}$")
+    evidence_ids: tuple[str, ...]
+    evidence_digests: tuple[str, ...]
+    created_at: datetime
