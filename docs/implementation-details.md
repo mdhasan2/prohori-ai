@@ -54,7 +54,7 @@ This observability work supports the existing AI/Agentic Security, Cloud/Platfor
 
 ## Detailed implementation status
 
-This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`), was refreshed for the active Supervisor core through December 14, 2026 (`989c36a`), and was refreshed for the reusable Red Agent core through Phase 8.6 on December 17, 2026 (`a8bdecd`). Other phase sections may lag current implementation. The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Local workflow evidence is not proof that reusable domain, sandbox, identity, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
+This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`), was refreshed for the active Supervisor core through December 14, 2026 (`989c36a`), and was refreshed for the completed reusable Red Agent core through Phase 8.8 on December 19, 2026 (`59ff332`). Other phase sections may lag current implementation. The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Local workflow evidence is not proof that reusable domain, sandbox, identity, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
 
 ### Foundation
 
@@ -356,7 +356,7 @@ The active local Supervisor core now uses one checkpointed LangGraph application
 
 ### Red Agent
 
-The reusable `RedAgent` now validates trusted asset observations, generates deterministic hypotheses, rejects mismatched, active, duplicate, unhashed, or unprovenanced passive evidence, and creates deterministic evidence-bound validation proposals. Trusted policy code binds proposals to the observed asset, allowlisted check, active capability, target scope, and evidence digests before the Supervisor requests operator approval. Approval is then checked against the trusted approval store and emergency STOP; the Red Agent cannot authorize itself. The active local graph still contains scenario-specific Red logic. Structured findings, full workflow integration, sandboxing, and independent tracing remain unfinished.
+The reusable Phase 8 `RedAgent` core is complete. It validates trusted asset observations, generates deterministic hypotheses, rejects mismatched, active, duplicate, unhashed, or unprovenanced passive evidence, and creates deterministic evidence-bound validation proposals. Trusted policy code binds proposals to the observed asset, allowlisted check, active capability, target scope, and evidence digests before the Supervisor requests operator approval. Approval is checked against the trusted approval store and emergency STOP; the Red Agent cannot authorize itself. Validation results are converted into deterministic structured findings bound to the proposal, approval scope, passive evidence, and active evidence. The reusable bounded LangGraph workflow covers successful and negative validation, rejection, STOP, tampering, and binding failures. The scenario-specific local UI/API graph, production executor/MCP integration, sandboxing, and independent tracing remain unfinished.
 
 
 <details>
@@ -370,7 +370,8 @@ The reusable `RedAgent` now validates trusted asset observations, generates dete
 - 🟢 Propose
 - 🟢 Scope
 - 🟢 Approval
-- ⚪ Findings
+- 🟢 Findings
+- 🟢 Workflow/tests
 
 **UI**
 
