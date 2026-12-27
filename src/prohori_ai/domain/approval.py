@@ -9,6 +9,7 @@ from prohori_ai.domain.common import (
     TimestampedModel,
     new_id,
     normalize_utc,
+    require_exact_string,
     utc_now,
 )
 
@@ -21,7 +22,7 @@ def new_approval_id() -> str:
 
 
 class ApprovalRecord(TimestampedModel):
-    """Immutatble record of a human authorization decision."""
+    """Immutable record of a human authorization decision."""
 
     approval_id: str = Field(
         default_factory=new_approval_id,
@@ -77,10 +78,25 @@ class ApprovalRecord(TimestampedModel):
         if not isinstance(value, str):
             raise ValueError("action and scope must be strings")
 
-        if not value or value != value.strip():
-            raise ValueError("action and scope must not be empty or contain surrounding whitespace")
+        return require_exact_string(value)
 
-        return value
+    @field_validator("approval_id", "approver", mode="before")
+    @classmethod
+    def validate_identity(cls, value: object) -> str:
+        """Require exact approval and approver identities."""
+        return require_exact_string(value)
+
+    @field_validator("investigation_id", mode="before")
+    @classmethod
+    def validate_investigation_identity(
+        cls,
+        value: object,
+    ) -> str | None:
+        """Validate the optional investigation identity."""
+        if value is None:
+            return None
+
+        return require_exact_string(value)
 
     @field_validator("expires_at")
     @classmethod

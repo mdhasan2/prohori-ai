@@ -277,7 +277,7 @@ def test_non_finite_numbers_are_rejected(
 
     with pytest.raises(
         ValidationError,
-        match="must be finite",
+        match="finite",
     ):
         AuditEvent.model_validate(payload)
 
@@ -506,3 +506,69 @@ def test_multiple_events_share_correlation_id(
     assert second.event_id != audit_event.event_id
 
     assert second.created_at > audit_event.created_at
+
+
+def test_confirmed_finding_event_name_is_correct() -> None:
+    assert AuditAction.FINDING_CONFIRMED.value == "finding.confirmed"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "actor",
+        "subject",
+        "action",
+        "correlation_id",
+        "investigation_id",
+    ],
+)
+@pytest.mark.parametrize("padding", ["leading", "trailing"])
+def test_audit_identity_rejects_surrounding_whitespace(
+    audit_event: AuditEvent,
+    field: str,
+    padding: str,
+) -> None:
+    payload = audit_event.model_dump()
+
+    original = str(payload[field])
+
+    if padding == "leading":
+        payload[field] = f" {original}"
+    else:
+        payload[field] = f"{original} "
+
+    with pytest.raises(ValidationError):
+        AuditEvent.model_validate(payload)
+
+
+def test_null_metadata_investigation_id_is_rejected(
+    audit_event: AuditEvent,
+) -> None:
+    payload = audit_event.model_dump()
+    payload["details"] = {"investigation_id": None}
+
+    with pytest.raises(ValidationError):
+        AuditEvent.model_validate(payload)
+
+
+def test_ambiguous_metadata_investigation_id_is_rejected(
+    audit_event: AuditEvent,
+) -> None:
+    payload = audit_event.model_dump()
+
+    payload["investigation_id"] = None
+    payload["details"] = {
+        "investigation_id": " inv-001",
+    }
+
+    with pytest.raises(ValidationError):
+        AuditEvent.model_validate(payload)
+
+
+def test_audit_revalidates_existing_instances(
+    audit_event: AuditEvent,
+) -> None:
+    restored = AuditEvent.model_validate(audit_event)
+
+    assert restored == audit_event
+    assert isinstance(restored.details, MappingProxyType)

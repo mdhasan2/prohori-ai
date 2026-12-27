@@ -11,6 +11,7 @@ from prohori_ai.domain.common import (
     TimestampedModel,
     new_id,
     normalize_utc,
+    require_exact_string,
     utc_now,
 )
 
@@ -119,3 +120,67 @@ def test_timestamp_serialization_round_trip() -> None:
     restored = TimestampedModel.model_validate_json(original.model_dump_json())
 
     assert restored == original
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        " ",
+        " identity",
+        "identity ",
+        "identity\n",
+        "identity\x00",
+        "identity\x7f",
+        123,
+        True,
+        None,
+    ],
+)
+def test_invalid_exact_strings_are_rejected(value: object) -> None:
+    with pytest.raises(ValueError):
+        require_exact_string(value)
+
+
+def test_exact_string_preserves_identity() -> None:
+    assert require_exact_string("lab-api") == "lab-api"
+
+
+def test_model_instances_are_revalidated() -> None:
+    class ExampleModel(DomainModel):
+        count: int = Field(ge=1, strict=True)
+
+    valid = ExampleModel(count=1)
+
+    invalid = valid.model_copy(update={"count": 0})
+
+    with pytest.raises(ValidationError):
+        ExampleModel.model_validate(invalid)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+    ],
+)
+def test_non_finite_values_are_rejected(value: float) -> None:
+    class ExampleModel(DomainModel):
+        amount: float
+
+    with pytest.raises(ValidationError):
+        ExampleModel(amount=value)
+
+
+def test_validation_error_hides_raw_input() -> None:
+    class ExampleModel(DomainModel):
+        count: int = Field(strict=True)
+
+    marker = "synthetic-sensitive-input"
+
+    with pytest.raises(ValidationError) as error:
+        ExampleModel.model_validate({"count": marker})
+
+    assert marker not in str(error.value)

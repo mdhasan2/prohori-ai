@@ -68,6 +68,6 @@ class Finding(TimestampedModel):
     def validate_evidence_requirement(self) -> Self:
         """Require evidence for established findings."""
         if self.status in EVIDENCE_REQUIRED_STATUSES and not self.evidence_ids:
-            raise ValueError(f"{self.status.value} findingsrequire supporting evidence")
+            raise ValueError(f"{self.status.value} findings require supporting evidence")
 
         return self

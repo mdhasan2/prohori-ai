@@ -1,5 +1,5 @@
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -58,7 +58,7 @@ class Evidence(TimestampedModel):
     @classmethod
     def validate_sha256(
         cls,
-        value: str | None,
+        value: object,
     ) -> str | None:
         """Require a cannonical SHA-256 hexadecimal digest."""
         if value is None:
