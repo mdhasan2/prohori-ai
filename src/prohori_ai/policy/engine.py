@@ -1,6 +1,9 @@
+"""Deterministic, default-deny policy authorization."""
+
 from prohori_ai.policy.capabilities import CapabilityRegistry
 from prohori_ai.policy.models import (
     ActionBudget,
+    ApprovalRequirement,
     AuthorizationRequest,
     EmergencyStop,
     PolicyDecision,
@@ -54,7 +57,7 @@ class PolicyEngine:
             return _deny(
                 request=request,
                 budget=budget,
-                code=PolicyDecisionCode.EMERGENCCY_STOP_ACTIVE,
+                code=PolicyDecisionCode.EMERGENCY_STOP_ACTIVE,
                 explanation=(f"Emergency stop is active: {emergency_stop.reason}"),
             )
 
@@ -68,7 +71,7 @@ class PolicyEngine:
                 explanation=(f"Tool is not registered: {request.tool_name}"),
             )
 
-        if capability.approval_requirement.value == "permanent_deny":
+        if capability.approval_requirement is ApprovalRequirement.PERMANENT_DENY:
             return _deny(
                 request=request,
                 budget=budget,
@@ -98,7 +101,10 @@ class PolicyEngine:
                     explanation=("Requested target is outside authorized scope"),
                 )
 
-        if capability.approval_requirement.value == "human" and not request.human_approval_granted:
+        if (
+            capability.approval_requirement is ApprovalRequirement.HUMAN
+            and not request.human_approval_granted
+        ):
             return _deny(
                 request=request,
                 budget=budget,
@@ -119,7 +125,7 @@ class PolicyEngine:
         return PolicyDecision(
             allowed=True,
             code=PolicyDecisionCode.ALLOWED,
-            explanation="Policy permits executed",
+            explanation="Policy permits execution",
             tool_name=request.tool_name,
             target=request.target,
             capability_class=capability.capability_class,
