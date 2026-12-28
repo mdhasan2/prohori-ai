@@ -21,6 +21,7 @@ from pydantic import (
 from prohori_ai.domain.common import (
     TimestampedModel,
     new_id,
+    require_exact_string,
     utc_now,
 )
 
@@ -46,7 +47,7 @@ class AuditAction(StrEnum):
     EVIDENCE_CAPTURED = "evidence.captured"
 
     FINDING_CREATED = "finding.created"
-    FINDING_CONFIRMED = "finding.confiremd"
+    FINDING_CONFIRMED = "finding.confirmed"
 
     ACTION_BLOCKED = "action.blocked"
     EMERGENCY_STOP = "system.emergency_stop"
@@ -120,20 +121,62 @@ class AuditEvent(TimestampedModel):
         default_factory=utc_now,
     )
 
-    @field_validator("actor", "subject")
+    @field_validator("actor", "subject", mode="before")
     @classmethod
     def validate_structured_identity(
         cls,
-        value: str,
+        value: object,
     ) -> str:
         """Require a structured type:identifier identity."""
-        identity_type, separator, identifier = value.partition(":")
+        identity = require_exact_string(value)
 
-        if not separator or not identity_type.strip() or not identifier.strip():
+        identity_type, separator, identifier = identity.partition(":")
+
+        if not separator or not identity_type.strip() or not identifier:
             raise ValueError("identity must use type:identifier format")
 
-        if identity_type != identity_type.strip() or identifier != identifier.strip():
-            raise ValueError("identity components must not contain surrounding whitespace")
+        require_exact_string(identity_type)
+        require_exact_string(identifier)
+
+        return identity
+
+    @field_validator("action", "correlation_id", mode="before")
+    @classmethod
+    def validate_exact_identity(cls, value: object) -> str:
+        """Reject ambiguous event names and correlation identifiers."""
+        return require_exact_string(value)
+
+    @field_validator("investigation_id", mode="before")
+    @classmethod
+    def validate_investigation_identity(
+        cls,
+        value: object,
+    ) -> str | None:
+        """Validate the optional investigation identity."""
+        if value is None:
+            return None
+
+        return require_exact_string(value)
+
+    @field_validator("details", mode="before")
+    @classmethod
+    def validate_raw_investigation_metadata(
+        cls,
+        value: object,
+    ) -> object:
+        """Validate investigation metadata before string normalization."""
+        if not isinstance(value, Mapping):
+            return value
+
+        if "investigation_id" not in value:
+            return value
+
+        metadata_id = value["investigation_id"]
+
+        if not isinstance(metadata_id, str) or not metadata_id.strip():
+            raise ValueError("metadata investigation_id must be a non-empty string")
+
+        require_exact_string(metadata_id)
 
         return value
 
@@ -143,7 +186,7 @@ class AuditEvent(TimestampedModel):
         cls,
         value: Mapping[str, AuditValue],
     ) -> Mapping[str, AuditValue]:
-        """Validate scaler metadata and prevent mutation."""
+        """Validate scalar metadata and prevent mutation."""
         validated: dict[str, AuditValue] = {}
 
         for key, item in value.items():
@@ -161,10 +204,6 @@ class AuditEvent(TimestampedModel):
             if isinstance(item, str) and len(item) > 2_000:
                 raise ValueError("audit metadata values must not exceed 2000 characters")
 
-            if isinstance(item, float):
-                if item != item or item == float("inf") or item == float("-inf"):
-                    raise ValueError("audit metadata numbers must be finite")
-
             validated[key] = item
 
         return MappingProxyType(validated)
@@ -172,16 +211,18 @@ class AuditEvent(TimestampedModel):
     @model_validator(mode="after")
     def validate_investigation_binding(self) -> Self:
         """Reject conflicting investigation associations."""
-        metadata_id = self.details.get("investigation_id")
-
-        if metadata_id is None:
+        if "investigation_id" not in self.details:
             return self
+
+        metadata_id = self.details["investigation_id"]
 
         if not isinstance(metadata_id, str) or not metadata_id.strip():
             raise ValueError("metadata investigation_id must be a non-empty string")
 
+        require_exact_string(metadata_id)
+
         if self.investigation_id is not None and metadata_id != self.investigation_id:
-            raise ValueError("investigationJJ_id conflicts with audit metadata")
+            raise ValueError("investigation_id conflicts with audit metadata")
 
         return self
 

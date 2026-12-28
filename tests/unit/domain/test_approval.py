@@ -388,3 +388,40 @@ def test_legacy_approval_fields_remain_supported() -> None:
     assert record.approval_id == "approval-legacy"
     assert record.investigation_id is None
     assert record.reason is None
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["approval_id", "approved", "investigation_id"],
+)
+@pytest.mark.parametrize(
+    "value",
+    [
+        " identity",
+        "identity ",
+        "identity\n",
+        "identity\x00",
+    ],
+)
+def test_approval_identity_rejects_ambiguous_values(
+    valid_approval: ApprovalRecord,
+    field: str,
+    value: str,
+) -> None:
+    payload = valid_approval.model_dump()
+    payload[field] = value
+
+    with pytest.raises(ValidationError):
+        ApprovalRecord.model_validate(payload)
+
+
+def test_invalid_approval_copy_is_rejected(
+    valid_approval: ApprovalRecord,
+) -> None:
+    invalid = valid_approval.model_copy(update={"expires_at": valid_approval.created_at})
+
+    with pytest.raises(
+        ValidationError,
+        match="expires_at must be later",
+    ):
+        ApprovalRecord.model_validate(invalid)

@@ -1,5 +1,7 @@
 """Tests for deterministic risk assessment."""
 
+from typing import cast
+
 import pytest
 from pydantic import ValidationError
 
@@ -182,3 +184,64 @@ def test_risk_serialization_round_trip() -> None:
 
     assert restored == original
     assert restored.score == 20
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        -1,
+        0,
+        6,
+        "3",
+        3.0,
+        True,
+        False,
+        None,
+    ],
+)
+def test_risk_factory_rejects_invalid_likelihood(
+    value: object,
+) -> None:
+    with pytest.raises(ValidationError):
+        RiskAssessment.from_scores(
+            likelihood=cast(int, value),
+            impact=3,
+        )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        -1,
+        0,
+        6,
+        "3",
+        3.0,
+        True,
+        False,
+        None,
+    ],
+)
+def test_risk_factory_rejects_invalid_impact(
+    value: object,
+) -> None:
+    with pytest.raises(ValidationError):
+        RiskAssessment.from_scores(
+            likelihood=3,
+            impact=cast(int, value),
+        )
+
+
+def test_invalid_risk_instance_is_revalidated() -> None:
+    risk = RiskAssessment.from_scores(
+        likelihood=5,
+        impact=5,
+    )
+
+    invalid = risk.model_copy(update={"severity": RiskSeverity.LOW})
+
+    with pytest.raises(
+        ValidationError,
+        match="severity must be",
+    ):
+        RiskAssessment.model_validate(invalid)

@@ -99,16 +99,24 @@ class Investigation(TimestampedModel):
 
     def can_transition_to(
         self,
-        target: InvestigationState,
+        target: object,
     ) -> bool:
-        """Determine whether a state transition is allowed."""
+        """Determine whether a typed state transition is allowed."""
+        if not isinstance(target, InvestigationState):
+            return False
+
         return target in ALLOWED_TRANSITIONS[self.state]
 
     def transition_to(
         self,
-        target: InvestigationState,
+        target: object,
     ) -> "Investigation":
         """Return a new investigation with a validated state."""
+        if not isinstance(target, InvestigationState):
+            raise InvalidInvestigationTransitionError(
+                "Invalid investigation transition: target must be an InvestigationState"
+            )
+
         if not self.can_transition_to(target):
             raise InvalidInvestigationTransitionError(
                 f"Invalid investigation transition: {self.state.value} -> {target.value}"

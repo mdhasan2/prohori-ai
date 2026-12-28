@@ -242,3 +242,27 @@ def test_investigation_serialization_round_trip(
     restored = Investigation.model_validate_json(investigation.model_dump_json())
 
     assert restored == investigation
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "scoped",
+        "completed",
+        "unknown",
+        1,
+        True,
+        None,
+    ],
+)
+def test_untyped_transition_target_is_rejected(
+    investigation: Investigation,
+    target: object,
+) -> None:
+    assert not investigation.can_transition_to(target)
+
+    with pytest.raises(
+        InvalidInvestigationTransitionError,
+        match="target must be an InvestigationState",
+    ):
+        investigation.transition_to(target)

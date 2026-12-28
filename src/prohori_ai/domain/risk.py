@@ -1,9 +1,16 @@
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, TypeAdapter, model_validator
 
 from prohori_ai.domain.common import DomainModel
+
+RiskDimension = Annotated[
+    int,
+    Field(ge=1, le=5, strict=True),
+]
+
+RISK_DIMENSION_ADAPTER: TypeAdapter[int] = TypeAdapter(RiskDimension)
 
 
 class RiskSeverity(StrEnum):
@@ -35,17 +42,8 @@ def severity_from_score(score: int) -> RiskSeverity:
 
 
 class RiskAssessment(DomainModel):
-    likelihood: int = Field(
-        ge=1,
-        le=5,
-        strict=True,
-    )
-
-    impact: int = Field(
-        ge=1,
-        le=5,
-        strict=True,
-    )
+    likelihood: RiskDimension
+    impact: RiskDimension
 
     severity: RiskSeverity
 
@@ -70,9 +68,13 @@ class RiskAssessment(DomainModel):
         likelihood: int,
         impact: int,
     ) -> Self:
-        """Create an assessment with derived severity."""
+        """Create an assessment from validated risk dimensions."""
+        validated_likelihood = RISK_DIMENSION_ADAPTER.validate_python(likelihood)
+
+        validated_impact = RISK_DIMENSION_ADAPTER.validate_python(impact)
+
         return cls(
-            likelihood=likelihood,
-            impact=impact,
-            severity=severity_from_score(likelihood * impact),
+            likelihood=validated_likelihood,
+            impact=validated_impact,
+            severity=severity_from_score(validated_likelihood * validated_impact),
         )
