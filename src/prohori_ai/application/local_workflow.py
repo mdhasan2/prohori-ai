@@ -304,6 +304,7 @@ class Runtime:
                 ),
                 emergency_stop=EmergencyStop(
                     enabled=self.stopped(),
+                    reason="Operator emergency stop",
                 ),
             )
 
@@ -418,7 +419,10 @@ class Runtime:
             ),
             scope=self.scope,
             budget=ActionBudget(limit=ACTION_LIMIT, consumed=consumed),
-            emergency_stop=EmergencyStop(enabled=self.stopped()),
+            emergency_stop=EmergencyStop(
+                enabled=self.stopped(),
+                reason="Operator emergency stop",
+            ),
         )
         self.audit(
             "policy_decision",

@@ -85,3 +85,41 @@ def test_authorized_target_is_accepted(
 
     assert decision.allowed
     assert decision.code is PolicyDecisionCode.ALLOWED
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "approved"),
+    [
+        ("dns_lookup", False),
+        ("dns_lookup", True),
+        ("nmap_scan", False),
+        ("nmap_scan", True),
+        ("delete_resource", True),
+        ("unknown_tool", True),
+    ],
+)
+def test_emergency_stop_blocks_all_capabilities(
+    policy_engine: PolicyEngine,
+    scope: ScopePolicy,
+    budget: ActionBudget,
+    tool_name: str,
+    approved: bool,
+) -> None:
+    decision = policy_engine.authorize(
+        request=AuthorizationRequest(
+            tool_name=tool_name,
+            target="lab.example.internal",
+            human_approval_granted=approved,
+        ),
+        scope=scope,
+        budget=budget,
+        emergency_stop=EmergencyStop(
+            enabled=True,
+            reason="Operator initiated stop",
+        ),
+    )
+
+    assert decision.allowed is False
+    assert decision.code is PolicyDecisionCode.EMERGENCCY_STOP_ACTIVE
+    assert decision.budget_cost == 0
+    assert decision.budget_remaining == budget.remaining

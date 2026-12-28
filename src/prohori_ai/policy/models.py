@@ -171,8 +171,11 @@ class EmergencyStop(BaseModel):
     enabled: bool = False
     reason: str | None = None
 
+    @model_validator(mode="after")
     def require_reason_when_enabled(self) -> Self:
-        if self.enabled and not self.reason:
+        """Require a meaningful reason for an active stop."""
+
+        if self.enabled and (self.reason is None or not self.reason.strip()):
             raise ValueError("An enabled emergency stop requires a reason")
 
         return self
