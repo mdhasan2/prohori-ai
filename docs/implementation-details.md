@@ -54,7 +54,7 @@ This observability work supports the existing AI/Agentic Security, Cloud/Platfor
 
 ## Detailed implementation status
 
-This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`), was refreshed for the active Supervisor core through December 14, 2026 (`989c36a`), and was refreshed for the completed reusable Red Agent core through Phase 8.8 on December 19, 2026 (`59ff332`). Other phase sections may lag current implementation. The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Local workflow evidence is not proof that reusable domain, sandbox, identity, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
+This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`), was refreshed for the active Supervisor core through December 14, 2026 (`989c36a`), and was refreshed for the completed reusable Red Agent core through Phase 8.8 on December 19, 2026 (`59ff332`). The Phase 2 domain-model core was refreshed through 2.10 on December 27, 2026 ET (`bead3c2`). Other phase sections may lag current implementation. The Domain core grid cell refers specifically to Phase 2.1–2.10; broader domain extensions remain separately tracked. The README groups these into Core, UI, Sandbox, and Observability; tests stay with their capability. A group is completed only when all its items are completed, planned when all are planned, blocked if any item is blocked, and otherwise in progress. Local workflow evidence is not proof that reusable domain, sandbox, identity, or production integrations are complete. Update this checklist and the README summary together when implementation evidence changes.
 
 ### Foundation
 
@@ -105,21 +105,29 @@ This checklist retains the November 2, 2026 full-repository baseline (`d62cb42`)
 <details>
 <summary>Expand individual items and statuses</summary>
 
-**Core**
+**Core — Phase 2.1–2.10 (complete)**
 
-- 🟡 Invest
-- 🟡 Evidence
-- 🟢 Risk model
-- 🟡 Finding
-- 🟡 Approval
-- 🟡 Audit
-- 🟡 Validation
-- 🟡 Tests
+- 🟢 2.1 Domain boundaries
+- 🟢 2.2 Identifiers and UTC timestamps
+- 🟢 2.3 Investigation states and transitions
+- 🟢 2.4 Evidence provenance
+- 🟢 2.5 Finding and risk models
+- 🟢 2.6 Approval records
+- 🟢 2.7 Audit-event design
+- 🟢 2.8 Pydantic validation
+- 🟢 2.9 Validated JSON serialization
+- 🟢 2.10 Unit and architecture dependency tests
+
+Verification: [PR #38](https://github.com/mdhasan2/prohori-ai/pull/38), [PR #39](https://github.com/mdhasan2/prohori-ai/pull/39), [PR #40](https://github.com/mdhasan2/prohori-ai/pull/40), and [PR #41](https://github.com/mdhasan2/prohori-ai/pull/41) merged into main. Final implementation merge: `bead3c25f24441c7c8a1c281450c116d9b30ba09` (December 27, 2026 ET). [PR #41 CI](https://github.com/mdhasan2/prohori-ai/actions/runs/52217826761) passed formatting, lint, static type checks, tests and frontend checks. User-provided local results show 411 domain tests passed and approximately 99.08% statement/branch coverage for the eight Phase 2 core modules, calculated from the report; the broader domain-package measurement was 72.84% and is not a passing 95% package-wide gate.
+
+**Broader domain extensions — not certified by Phase 2 core completion**
+
 - ⚪ Asset
 - ⚪ Target
 - ⚪ Scope
 - ⚪ Auth
-- ⚪ Transitions
+
+Runtime authorization integration, storage integrity and production controls remain separate from the domain contracts.
 
 **UI**
 
