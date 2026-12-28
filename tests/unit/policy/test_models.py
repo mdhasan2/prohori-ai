@@ -3,7 +3,13 @@
 import pytest
 from pydantic import ValidationError
 
-from prohori_ai.policy.models import EmergencyStop
+from prohori_ai.policy.models import (
+    ApprovalRequirement,
+    CapabilityClass,
+    EmergencyStop,
+    PolicyDecisionCode,
+    ToolCapability,
+)
 
 
 def test_emergency_stop_defaults_to_disabled() -> None:
@@ -73,3 +79,40 @@ def test_emergency_stop_serialization_round_trip() -> None:
     restored = EmergencyStop.model_validate_json(stop.model_dump_json())
 
     assert restored == stop
+
+
+@pytest.mark.parametrize(
+    ("classification", "requirement"),
+    [
+        (
+            CapabilityClass.PASSIVE,
+            ApprovalRequirement.NONE,
+        ),
+        (
+            CapabilityClass.ACTIVE,
+            ApprovalRequirement.HUMAN,
+        ),
+        (
+            CapabilityClass.DESTRUCTIVE,
+            ApprovalRequirement.PERMANENT_DENY,
+        ),
+    ],
+)
+def test_capability_derives_approval_requirement(
+    classification: CapabilityClass,
+    requirement: ApprovalRequirement,
+) -> None:
+    capability = ToolCapability(
+        name="test_capability",
+        capability_class=classification,
+    )
+
+    assert capability.approval_requirement is requirement
+
+
+def test_emergency_stop_decision_value_is_stable() -> None:
+    assert PolicyDecisionCode.EMERGENCY_STOP_ACTIVE.value == "emergency_stop_active"
+
+
+def test_emergency_stop_decision_value_round_trip() -> None:
+    assert PolicyDecisionCode("emergency_stop_active") is PolicyDecisionCode.EMERGENCY_STOP_ACTIVE

@@ -120,6 +120,65 @@ def test_emergency_stop_blocks_all_capabilities(
     )
 
     assert decision.allowed is False
-    assert decision.code is PolicyDecisionCode.EMERGENCCY_STOP_ACTIVE
+    assert decision.code is PolicyDecisionCode.EMERGENCY_STOP_ACTIVE
     assert decision.budget_cost == 0
     assert decision.budget_remaining == budget.remaining
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "approved", "expected_code"),
+    [
+        (
+            "dns_lookup",
+            False,
+            PolicyDecisionCode.ALLOWED,
+        ),
+        (
+            "nmap_scan",
+            False,
+            PolicyDecisionCode.APPROVAL_REQUIRED,
+        ),
+        (
+            "nmap_scan",
+            True,
+            PolicyDecisionCode.ALLOWED,
+        ),
+        (
+            "delete_resource",
+            False,
+            PolicyDecisionCode.DESTRUCTIVE_CAPABILITY,
+        ),
+        (
+            "delete_resource",
+            True,
+            PolicyDecisionCode.DESTRUCTIVE_CAPABILITY,
+        ),
+    ],
+)
+def test_capability_authorization_matrix(
+    policy_engine: PolicyEngine,
+    scope: ScopePolicy,
+    budget: ActionBudget,
+    emergency_stop_off: EmergencyStop,
+    tool_name: str,
+    approved: bool,
+    expected_code: PolicyDecisionCode,
+) -> None:
+    decision = policy_engine.authorize(
+        request=AuthorizationRequest(
+            tool_name=tool_name,
+            target="lab.example.internal",
+            human_approval_granted=approved,
+        ),
+        scope=scope,
+        budget=budget,
+        emergency_stop=emergency_stop_off,
+    )
+
+    assert decision.code is expected_code
+    assert decision.allowed is (expected_code is PolicyDecisionCode.ALLOWED)
+
+    if decision.allowed:
+        assert decision.budget_cost == 1
+    else:
+        assert decision.budget_cost == 0

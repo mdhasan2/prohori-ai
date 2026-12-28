@@ -87,9 +87,11 @@ class AuthorizationRequest(BaseModel):
 
 
 class PolicyDecisionCode(StrEnum):
+    """Machine-readable policy authorization outcomes."""
+
     ALLOWED = "allowed"
 
-    EMERGENCCY_STOP_ACTIVE = "emergency_stop_active"
+    EMERGENCY_STOP_ACTIVE = "emergency_stop_active"
     UNKNOWN_TOOL = "unknown_tool"
     DESTRUCTIVE_CAPABILITY = "destructive_capability"
     TARGET_REQUIRED = "target_required"
